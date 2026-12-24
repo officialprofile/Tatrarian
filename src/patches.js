@@ -1,0 +1,118 @@
+// Plants, stones and houses live in square patches that are filled once, ahead of
+// the camera. Every instance grows in and out by its own distance, so nothing pops.
+import * as T from 'three';
+import {LIGHT, AIR, ROCK, PROJECT, PEEK} from './shading.js';
+
+export function random(i, j) {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// Smooth noise 0-1 with waves of the given length in metres.
+export function noise(x, n, length) {
+  const u = x / length, v = n / length, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b);
+  return (random(i, j) * (1 - s) + random(i + 1, j) * s) * (1 - t) + (random(i, j + 1) * (1 - s) + random(i + 1, j + 1) * s) * t;
+}
+
+// slot: position and size in metres; look: turn, lean x, lean z, seed.
+// range: grows in between x and y metres from the camera, shrinks away between z and w.
+export const INSTANCE = `
+  attribute vec4 slot, look, more;
+  uniform vec4 range; uniform float soft, reach;
+  float presence(){
+    float d = distance(cameraPosition, slot.xyz) / reach, seed = fract(look.w * 7.31);
+    float a = d - mix(range.x, range.y, seed), b = mix(range.z, range.w, seed) - d;
+    return soft > 0. ? clamp(min(range.y > 0. ? a / soft : 1., b / soft), 0., 1.) : step(0., a) * step(0., b);
+  }
+  vec3 turned(vec3 v){ float c = cos(look.x), s = sin(look.x); return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s); }`;
+
+// cut: the edges come from the transparency of a picture.
+export function material(uniforms, {range, soft = 0, vertex, fragment, side = T.FrontSide, own = {}, cut = false}) {
+  return new T.ShaderMaterial({side, alphaToCoverage: cut,
+    uniforms: {...uniforms, range: {value: new T.Vector4(...range)}, soft: {value: soft}, ...own},
+    vertexShader: `${LIGHT} ${PROJECT} ${INSTANCE}\n${vertex}`,
+    fragmentShader: `${LIGHT} ${AIR} ${ROCK} ${PEEK}\n${fragment}`});
+}
+
+// levels: [{geometry, material, from, to}]; fill(pi, pn, size) returns {slot, look, count}
+// and, for houses, more: four further numbers per instance.
+export function createPatches(scene, terrain, {size, levels, fill, margin = 10}) {
+  const live = new Map(), radius = Math.max(...levels.map(l => l.to)), across = terrain.size / size;
+  let queue = [], last = {x: 1e9, n: 1e9, reach: 0};
+
+  function drop(key, p) {
+    for (const m of p.meshes) { scene.remove(m); m.geometry.dispose(); }
+    live.delete(key);
+  }
+
+  function build(i, j) {
+    const ci = Math.floor(i / across), cj = Math.floor(j / across), fine = terrain.fine(ci, cj);
+    const {slot, look, more, count} = fill(i, j, size), meshes = [];
+    if (count) {
+      let lo = Infinity, hi = -Infinity;
+      for (let k = 1; k < count * 4; k += 4) { lo = Math.min(lo, slot[k]); hi = Math.max(hi, slot[k]); }
+      const a = new T.InstancedBufferAttribute(slot.slice(0, count * 4), 4), b = new T.InstancedBufferAttribute(look.slice(0, count * 4), 4);
+      const ball = new T.Sphere(new T.Vector3((i + .5) * size, (lo + hi) / 2, -(j + .5) * size),
+        Math.hypot(size / 2, size / 2, (hi - lo) / 2) + margin);
+      for (const l of levels) {
+        const g = new T.InstancedBufferGeometry();
+        for (const name in l.geometry.attributes) g.setAttribute(name, l.geometry.attributes[name]);
+        g.setIndex(l.geometry.index);
+        g.setAttribute('slot', a);
+        g.setAttribute('look', b);
+        if (more) g.setAttribute('more', new T.InstancedBufferAttribute(more, 4));
+        g.instanceCount = count;
+        g.boundingSphere = ball;
+        const mesh = new T.Mesh(g, l.material);
+        mesh.matrixAutoUpdate = false;
+        scene.add(mesh);
+        meshes.push(mesh);
+      }
+    }
+    return {i, j, ci, cj, fine, meshes};
+  }
+
+  function clear() {
+    for (const [key, p] of live) drop(key, p);
+    queue = [];
+    last = {x: 1e9, n: 1e9, reach: 0};
+  }
+
+  // points: where plants are needed; returns true while patches are still missing.
+  function update(points, eye, reach, until) {
+    const p0 = points[0], r = radius * reach, max = [terrain.width / size, terrain.depth / size];
+    const away = (i, j, p) => Math.hypot(Math.max(i * size - p.x, 0, p.x - (i + 1) * size), Math.max(j * size - p.n, 0, p.n - (j + 1) * size));
+    const near = (i, j) => Math.min(...points.map(p => away(i, j, p)));
+    if (queue.length || points.length > 1 || reach !== last.reach || Math.hypot(p0.x - last.x, p0.n - last.n) > size / 6 || terrain.grown !== last.grown) {
+      last = {x: p0.x, n: p0.n, reach, grown: terrain.grown};
+      const wanted = new Map();
+      for (const p of points) {
+        for (let j = Math.max(0, Math.floor((p.n - r) / size)); j <= Math.min(max[1] - 1, (p.n + r) / size); j++) {
+          for (let i = Math.max(0, Math.floor((p.x - r) / size)); i <= Math.min(max[0] - 1, (p.x + r) / size); i++) {
+            const key = j * 65536 + i, has = live.get(key), d = away(i, j, p);
+            if (d < r && (!has || has.fine !== terrain.fine(has.ci, has.cj))) wanted.set(key, {key, i, j, d: has ? d + 200 : d});
+          }
+        }
+      }
+      queue = [...wanted.values()].sort((a, b) => a.d - b.d);
+      for (const [key, p] of live) if (near(p.i, p.j) > r * 1.15 + 20) drop(key, p);
+    }
+    let made = 0;
+    while (made < queue.length && performance.now() < until) {
+      const {key, i, j} = queue[made++], old = live.get(key);
+      const fresh = build(i, j);
+      if (old) drop(key, old);
+      live.set(key, fresh);
+    }
+    queue.splice(0, made);
+    for (const p of live.values()) {
+      if (!p.meshes.length) continue;
+      const close = away(p.i, p.j, {x: eye.x, n: -eye.z}), ball = p.meshes[0].geometry.boundingSphere;
+      const low = Math.max(close, ball.center.distanceTo(eye) - ball.radius), high = low + ball.radius * 2;
+      p.meshes.forEach((m, k) => { m.visible = low < levels[k].to * reach && high > levels[k].from * reach; });
+    }
+    return queue.length > 0;
+  }
+  return Object.assign(update, {clear});
+}

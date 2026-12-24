@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#14222e">
+  <title>Tatrarian — Tatry w przeglądarce</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23567' d='M1 21 9 6l4 7 3-4 7 12z'/></svg>">
+</head>
+<body>
+  <canvas id="scene" aria-label="Widok Tatr. Przeciągnij, aby się rozejrzeć; dotknij miejsca, aby poznać nazwę."></canvas>
+  <div id="labels"></div>
+  <div id="loading" role="status">Wczytywanie Tatr…</div>
+
+  <div id="top">
+    <div id="finder">
+      <input id="search" type="search" placeholder="Szukaj miejsca" autocomplete="off" aria-label="Szukaj miejsca">
+      <div id="results"></div>
+    </div>
+  </div>
+
+  <aside id="card" hidden></aside>
+
+  <div id="tools">
+    <div id="modes" role="group" aria-label="Kim jesteś">
+      <button id="fox" aria-pressed="false">Lis</button>
+      <button id="eagle" aria-pressed="true">Orzeł</button>
+      <button id="hiker" aria-pressed="false">Turysta</button>
+      <button id="ghost" aria-pressed="false">Duch</button>
+    </div>
+    <button id="names" aria-pressed="true" aria-expanded="false" aria-controls="nameMenu">Nazwy</button>
+    <button id="trails" aria-pressed="true">Szlaki</button>
+    <button id="sound" aria-pressed="false">Dźwięk</button>
+    <select id="month" aria-label="Miesiąc"></select>
+  </div>
+
+  <div id="nameMenu" hidden>
+    <div id="amount" role="radiogroup" aria-label="Ile nazw"></div>
+    <div id="groups" role="group" aria-label="Rodzaje nazw"></div>
+  </div>
+
+  <div id="skyPanel">
+    <div id="dial"></div>
+    <button id="flow" aria-label="Upływ czasu i zmiany pogody" aria-pressed="true"></button>
+    <div id="weather" role="group" aria-label="Pogoda"></div>
+  </div>
+
+  <button id="forward" aria-label="Naprzód">▲</button>
+  <div id="mapBox">
+    <canvas id="map" tabindex="0"></canvas>
+    <button id="mapClose" aria-label="Zmniejsz mapę">×</button>
+  </div>
+  <footer>
+    Teren: <a href="https://www.geoportal.gov.pl" target="_blank" rel="noreferrer">GUGiK</a>,
+    <a href="https://www.gku.sk" target="_blank" rel="noreferrer">ÚGKK SR</a> (CC BY 4.0) ·
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> ·
+    Drzewa: <a href="https://registry.opendata.aws/dataforgood-fb-forests/" target="_blank" rel="noreferrer">Meta / WRI</a> (CC BY 4.0) ·
+    Opisy: Wikipedia (CC BY-SA 4.0)
+  </footer>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

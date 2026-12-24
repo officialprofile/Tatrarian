@@ -1,0 +1,461 @@
+// Forest, dwarf pine, meadow and stones, placed from the canopy map and the land cover.
+import * as T from 'three';
+import {createPatches, material, noise, random} from './patches.js';
+import {BOULDER} from './shading.js';
+import {createFlowers} from './flowers.js';
+import {TWIGS, CUT, spruce, shrub, tussock} from './leaves.js';
+
+// ---- shapes (unit height, root at the origin) ----
+function mesh(position, extra = {}) {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  for (const [name, [data, n]] of Object.entries(extra)) g.setAttribute(name, new T.Float32BufferAttribute(data, n));
+  return g;
+}
+
+// Plain cones for the forest far away.
+function cones(tiers, sides) {
+  const p = [], normal = [], leaf = [];
+  for (let t = 0; t < tiers; t++) {
+    const k = t / tiers, base = .1 + .82 * k, r = .165 * (1 - k * .88) * (t ? 1 : .86), top = Math.min(1, base + .92 / tiers * 1.35);
+    for (let i = 0; i < sides; i++) {
+      const [a, b] = [i, i + 1].map(m => (m + t * .63) / sides * Math.PI * 2), na = [Math.sin(a) * .85, .5, Math.cos(a) * .85], nb = [Math.sin(b) * .85, .5, Math.cos(b) * .85];
+      p.push(Math.sin(a) * r, base, Math.cos(a) * r, Math.sin(b) * r, base, Math.cos(b) * r, 0, top, 0);
+      normal.push(...na, ...nb, (na[0] + nb[0]) / 2, .7, (na[2] + nb[2]) / 2);
+      leaf.push(1, 1, 1);
+    }
+  }
+  return mesh(p, {normal: [normal, 3], leaf: [leaf, 1]});
+}
+
+// Dwarf pine from afar: a low dome of upturned twigs.
+function bush(arms) {
+  const p = [], normal = [];
+  for (let i = 0; i < arms; i++) {
+    const a = i * 2.39996, r = Math.sqrt((i + .5) / arms), h = .95 * Math.sqrt(1 - r * r * .75) * (.8 + .3 * random(i, 5));
+    const x = Math.sin(a) * r, z = Math.cos(a) * r, w = 1.15 / Math.sqrt(arms);
+    for (let s = 0; s < 3; s++) {
+      const b = a + s * 2.094, c = b + 2.094;
+      p.push(x + Math.sin(b) * w, h * .35, z + Math.cos(b) * w, x + Math.sin(c) * w, h * .35, z + Math.cos(c) * w, x * 1.12, h, z * 1.12);
+      for (const q of [b, c]) normal.push(x * .8 + Math.sin(q) * .5, .6, z * .8 + Math.cos(q) * .5);
+      normal.push(x * .6, .9, z * .6);
+    }
+  }
+  return mesh(p, {normal: [normal, 3]});
+}
+
+// ---- shading ----
+// CARDS: near levels made of pictures of twigs.
+const treeVertex = `
+  attribute float leaf; uniform float wind;
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit;
+  #ifdef CARDS
+    varying vec2 vUv;
+  #endif
+  void main(){
+    float size = slot.w * presence();
+    vec3 p = position;
+    p.xz *= .82 + .5 * fract(look.w * 13.7) + smoothstep(9., 2., slot.w) * .5;
+    p.xz *= WIDTH;
+    vWorld = slot.xyz + turned(p) * size;
+    float sway = position.y * position.y * slot.w * .012 * wind;
+    vWorld.xz += sway * vec2(sin(time * 1.4 + slot.x * .07) + .5 * wind, cos(time * 1.1 + slot.z * .06) * .6);
+    #ifdef CARDS
+      vUv = uv; vWorld.y += leaf * uv.y * .012 * wind * slot.w * .1 * sin(time * 2.6 + position.x * 40. + slot.x);
+    #endif
+    vNormal = turned(normal); vUp = position.y; vSeed = look.w; vLeaf = leaf; vLit = sunlit(slot.xyz);
+    gl_Position = project(vWorld);
+  }`;
+// Colours shared by near and far trees, so that they do not change as you come closer.
+const LEAFY = `
+  vec3 leafy(float seed, float tone){
+    float larch = step(.93, fract(seed * 5.77)), young = fract(seed * 3.1);
+    vec3 c = mix(vec3(.022, .052, .024), vec3(.05, .092, .03), young) * mix(vec3(1.), vec3(1.25, 1.35, .85), fresh * .5);
+    vec3 needles = mix(mix(vec3(.085, .13, .035), vec3(.09, .19, .035), fresh), vec3(.42, .24, .035), autumn);
+    return mix(c, mix(needles, vec3(.105, .078, .055), dry), larch) * tone;
+  }`;
+const treeFragment = `
+  ${LEAFY}
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit;
+  void main(){
+    open_();
+    vec3 n = normalize(vNormal);
+    vec4 g = texture2D(grain, vec2(atan(n.x, n.z) * .35 + vSeed, vWorld.y * .16));
+    vec4 twigs = texture2D(grain, vec2(atan(n.x, n.z) * 1.9 + vSeed * 3., vWorld.y * .55));
+    vec3 bark = vec3(.085, .062, .045) * (.6 + g.r);
+    vec3 base = mix(bark, leafy(vSeed, (.55 + .9 * g.b) * (.45 + 1.1 * twigs.r) * (1. - .35 * smoothstep(.6, .9, twigs.g))), vLeaf);
+    float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.2, .75, n.y + (g.r - .5) * .4 + (twigs.r - .5) * .7) * vLeaf;
+    base = mix(base, vec3(.55, .59, .66), snow * .85);
+    float open = smoothstep(.05, .85, vUp);
+    float sun = max(dot(n, sunDir) * .7 + .3, 0.) * vLit * mix(.3, 1.1, open);
+    vec3 color = base * (sunColor * sun + ambient() * (.3 + .6 * open) * (.65 + .35 * n.y));
+    gl_FragColor = vec4(air(color, vWorld), 1.);
+    #include <colorspace_fragment>
+  }`;
+const branchFragment = `
+  ${LEAFY} ${CUT}
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit;
+  void main(){
+    open_();
+    vec3 n = normalize(vNormal), base; float alpha = 1., open = smoothstep(.0, .9, vUp), tip = 0.;
+    if (vLeaf > .9) {
+      vec4 c = cut();
+      alpha = c.a; tip = smoothstep(.1, 1., vUv.y);
+      base = mix(leafy(vSeed, (.35 + 1.5 * c.r) * (.8 + .4 * c.b) * mix(.45, 1.35, tip)), vec3(.075, .052, .036), c.g);
+      // Snow lies on the upper side of the branches.
+      float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.25, .6, n.y + c.r * .35 - .2 * c.b);
+      base = mix(base, vec3(.55, .59, .66), snow * .9);
+    } else {
+      vec4 g = texture2D(grain, vec2(atan(n.x, n.z) * .5 + vSeed, vWorld.y * .5));
+      base = vLeaf > .2 ? leafy(vSeed, .1 + .5 * g.b) : vec3(.085, .062, .045) * (.35 + 1.2 * g.g);
+    }
+    float sun = max(dot(n, sunDir) * .7 + .3, 0.), through = pow(max(dot(normalize(vRel), sunDir), 0.), 4.) * .5 * tip;
+    vec3 color = base * (sunColor * (sun + through) * vLit * mix(.3, 1.1, open) + ambient() * (.3 + .6 * open) * (.7 + .3 * n.y));
+    gl_FragColor = vec4(air(color, vWorld), alpha);
+    #include <colorspace_fragment>
+  }`;
+
+const bushVertex = `
+  uniform float wind; varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLit, vLeaf;
+  #ifdef CARDS
+    attribute float leaf; varying vec2 vUv;
+  #endif
+  void main(){
+    float size = slot.w * presence();
+    vec3 p = turned(position * vec3(1.35, 1., 1.35));
+    // Follow the slope.
+    p.y -= dot(p.xz, look.yz);
+    vWorld = slot.xyz + p * size;
+    vWorld.xz += position.y * .02 * wind * vec2(sin(time * 2.1 + slot.x + position.x * 3.), cos(time * 1.7 + slot.z + position.z * 3.));
+    vNormal = turned(normal); vUp = position.y; vSeed = look.w; vLit = sunlit(slot.xyz); vLeaf = 1.;
+    #ifdef CARDS
+      vUv = uv; vLeaf = leaf;
+    #endif
+    gl_Position = project(vWorld);
+  }`;
+const bushFragment = `
+  #ifdef CARDS
+    ${CUT}
+  #endif
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLit, vLeaf;
+  void main(){
+    open_();
+    vec3 n = normalize(vNormal), base = mix(vec3(.05, .09, .028), vec3(.10, .155, .045), fract(vSeed * 9.1)); float alpha = 1., rough_, open = smoothstep(.1, .85, vUp);
+    #ifdef CARDS
+      vec4 c = vec4(.25, 0., .5, 1.);
+      if (vLeaf > .9) c = cut();
+      alpha = c.a; rough_ = c.r;
+      base *= vLeaf > .9 ? vec3(.82, .9, 1.) * (.2 + 1.05 * c.r) * (.8 + .4 * c.b) * mix(.4, 1.2, vUv.y) : vec3(.3);
+      base = mix(base, vec3(.12, .075, .045), c.g * .9);
+    #else
+      vec4 g = texture2D(grain, vWorld.xz * .9 + vWorld.y * .7);
+      base *= .5 + g.b; rough_ = g.r;
+    #endif
+    float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.3, .7, vUp + (rough_ - .5) * .6);
+    base = mix(base, vec3(.55, .59, .66), snow * .9);
+    float through = pow(max(dot(normalize(vRel), sunDir), 0.), 4.) * .4 * open;
+    vec3 color = base * (sunColor * (max(dot(n, sunDir) * .7 + .3, 0.) + through) * vLit * (.35 + .75 * open) + ambient() * (.35 + .6 * open));
+    gl_FragColor = vec4(air(color, vWorld), alpha);
+    #include <colorspace_fragment>
+  }`;
+
+const stoneVertex = `
+  ${BOULDER}
+  varying vec3 vWorld, vNormal; varying float vLit, vEdge, vSize;
+  void main(){
+    float size = slot.w * presence();
+    // Lying on the slope and sunk into it; on walls long ribs that point down the wall.
+    float tilt = length(look.yz), wall = smoothstep(.85, 1.3, tilt);
+    vec3 up = normalize(vec3(look.y, 1., look.z)), turn = vec3(sin(look.x), 0., cos(look.x)), down = tilt > .01 ? vec3(look.y, -tilt * tilt, look.z) / tilt : turn;
+    vec3 side = normalize(cross(up, mix(turn, down, wall))), ahead = cross(side, up);
+    float flatten = .55 + .5 * fract(look.w * 5.3), extend = .8 + .6 * fract(look.w * 11.9) + wall * 1.1;
+    mat3 m = mat3(side, up, ahead); vec3 n, scale = vec3(1., flatten, extend), p = boulder(normalize(position), fract(look.w * 37.7), n, vEdge);
+    vNormal = m * normalize(n / scale);
+    vWorld = slot.xyz + m * (p * scale) * size;
+    vLit = sunlit(slot.xyz); vSize = size;
+    gl_Position = project(vWorld);
+  }`;
+const stoneFragment = `
+  varying vec3 vWorld, vNormal; varying float vLit, vEdge, vSize;
+  void main(){
+    vec3 n = normalize(vNormal), dx = dFdx(vRel), dy = dFdy(vRel);
+    vec3 ribs, base = rock(vWorld, n, dx, dy, ribs);
+    // Small breaks and pits of its own; worn, lighter edges.
+    vec3 w = abs(n); w /= w.x + w.y + w.z;
+    vec4 pits = texture2D(grain, vWorld.zy * 1.9) * w.x + texture2D(grain, vWorld.xz * 1.9) * w.y + texture2D(grain, vWorld.xy * 1.9) * w.z;
+    vec2 a = texture2D(slopes, vWorld.zy / .74).xy - .5, b = texture2D(slopes, vWorld.xz / .74).xy - .5, c = texture2D(slopes, vWorld.xy / .74).xy - .5;
+    n = rough(n, ribs * .75 + vec3(b.x * w.y + c.x * w.z, a.y * w.x + c.y * w.z, a.x * w.x + b.y * w.y) * .9 * exp(-length(vRel) / 40.));
+    vec4 speck = texture2D(grain, vWorld.zy * 6.3) * w.x + texture2D(grain, vWorld.xz * 6.3) * w.y + texture2D(grain, vWorld.xy * 6.3) * w.z;
+    base *= (.5 + .95 * pits.b) * mix(1., .45 + .7 * speck.b + .4 * speck.a, exp(-length(vRel) / 9.)) * (1. + .35 * smoothstep(.2, .55, vEdge)) * mix(1.12, 1., smoothstep(.3, 3., vSize));
+    vec4 g = texture2D(grain, vWorld.xz / 5.);
+    base = mix(base, meadow(vec3(.075, .1, .035), vWorld.y), .65 * smoothstep(.55, .8, g.r + pits.r * .25 - .1) * smoothstep(.55, .9, n.y));          // moss
+    float snow = smoothstep(snowLine - 120., snowLine + 160., vWorld.y) * smoothstep(.45, .7, n.y + (g.r - .5) * .4);
+    base = mix(base, vec3(.55, .59, .66), snow);
+    // Light thrown back by the ground reaches the undersides.
+    vec3 color = base * (sunColor * (max(dot(n, sunDir), 0.) + .09 * (1. - n.y)) * vLit + ambient() * (.62 + .36 * n.y));
+    gl_FragColor = vec4(air(color, vWorld), 1.);
+    #include <colorspace_fragment>
+  }`;
+
+const grassVertex = `
+  uniform float wind; varying vec3 vWorld; varying vec2 vUv; varying float vSeed, vLit;
+  void main(){
+    float snow = smoothstep(snowLine - 60., snowLine + 100., slot.y), size = slot.w * presence() * (1. - snow);
+    vec3 p = turned(position * vec3(1. + .5 * fract(look.w * 17.3), 1., 1. + .5 * fract(look.w * 17.3)));
+    p.y -= dot(p.xz, look.yz);
+    vWorld = slot.xyz + p * size;
+    vWorld.xz += uv.y * uv.y * size * .16 * wind * vec2(sin(time * 2.3 + slot.x * .35) + .4 * wind, cos(time * 1.9 + slot.z * .3));
+    vUv = uv; vSeed = look.w; vLit = sunlit(slot.xyz);
+    gl_Position = project(vWorld);
+  }`;
+const grassFragment = `
+  ${CUT}
+  varying vec3 vWorld; varying float vSeed, vLit;
+  void main(){
+    lens();
+    vec4 c = cut(), wide = texture2D(grain, vWorld.xz / 610.), mid = texture2D(grain, vWorld.xz / 47.);
+    vec3 base = vec3(.098, .152, .046) * (.5 + .5 * wide.r + .5 * mid.r) * mix(vec3(1.), vec3(1.18, 1.02, .78), smoothstep(.45, .75, wide.b + mid.r * .3 - .1));
+    base = meadow(base, vWorld.y);
+    // Some blades are always dry.
+    base = mix(base, vec3(.2, .17, .09), .6 * step(.9, c.b) + .5 * c.g);
+    base *= (.3 + .8 * c.r) * mix(.55, 1.15, vUv.y);
+    float through = pow(max(dot(normalize(vRel), sunDir), 0.), 3.) * .5 * vUv.y;
+    vec3 color = base * (sunColor * (max(sunDir.y, 0.) * .95 + through) * vLit + ambient() * .85);
+    gl_FragColor = vec4(air(color, vWorld), c.a);
+    #include <colorspace_fragment>
+  }`;
+const berryFragment = `
+  ${CUT}
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLit, vLeaf;
+  void main(){
+    lens();
+    vec4 c = cut(); vec3 n = normalize(vNormal);
+    vec3 green = mix(vec3(.05, .105, .03), vec3(.1, .15, .04), c.b), red = mix(vec3(.26, .03, .015), vec3(.3, .12, .02), c.b);
+    vec3 base = mix(mix(green, vec3(.12, .2, .05), fresh * .6), red, smoothstep(0., .8, autumn * (.6 + .8 * fract(vSeed * 7.7))));
+    base = mix(base, vec3(.085, .06, .042), max(c.g, dry * .8)) * (.3 + .7 * c.r) * mix(.45, 1.2, vUp);
+    base = mix(base, vec3(.55, .59, .66), smoothstep(snowLine - 100., snowLine + 100., vWorld.y));
+    vec3 color = base * (sunColor * max(dot(n, sunDir) * .6 + .4, 0.) * vLit + ambient() * .85);
+    gl_FragColor = vec4(air(color, vWorld), c.a);
+    #include <colorspace_fragment>
+  }`;
+
+// trail(x, n), stream(x, n): metres to the nearest path and to the nearest running water.
+export function createFlora(scene, terrain, uniforms, {trail, stream}) {
+  const shared = {...uniforms, reach: {value: 1}}, {height, ground, water} = terrain;
+  const buffers = n => ({slot: new Float32Array(n * n * 4), look: new Float32Array(n * n * 4), count: 0});
+  const put = (o, x, y, n, size, turn, lx, lz, seed) => {
+    o.slot.set([x, y, -n, size], o.count * 4);
+    o.look.set([turn, lx, lz, seed], o.count++ * 4);
+  };
+  const steep = (x, n) => [(height(x + 4, n) - height(x - 4, n)) / 8, (height(x, n + 4) - height(x, n - 4)) / 8];
+
+  // Stones are asked for again and again (by trees, feet and the camera).
+  function remember(find) {
+    let known = new Map(), grown = -1;
+    return (I, J) => {
+      if (grown !== terrain.grown || known.size > 60000) { known = new Map(); grown = terrain.grown; }
+      const key = I * 65536 + J;
+      let o = known.get(key);
+      if (o === undefined) known.set(key, o = find(I, J));
+      return o;
+    };
+  }
+
+  // ---- trees: one lattice, so near and far levels show the very same trees ----
+  const GAP = 160 / 32;
+  function tree(I, J) {
+    const a = random(I, J), b = random(J + 911, I - 17), x = (I + .1 + a * .8) * GAP, n = (J + .1 + b * .8) * GAP;
+    const g = ground(x, n), cls = g & 7, tall = (g >> 3) * 2, c = random(I + 57, J + 31);
+    if (cls === 7 || cls === 6 && tall < 5) return null;
+    let size = 0;
+    if (tall >= 3) size = tall * (.72 + .5 * c);
+    else if (cls === 1) size = c < .45 ? 2 + 9 * c : 0;
+    else if (cls === 2 && c < .4) size = height(x, n) < 1350 ? 1.6 + 8 * c : c < .03 ? 3 : 0;
+    // Spruce shrinks towards the tree line.
+    size = Math.min(34, size);
+    // Paths stay open below the branches; roots need soil, not water or a boulder.
+    if (size < 1.2 || trail(x, n) < 1 + size * .11 || stream(x, n) < .6 + size * .03 || water(x, n) > height(x, n) - .2 || onStone(x, n, .3 + size * .03)) return null;
+    return {x, n, size, seed: c * .37 + a * .63};
+  }
+  const twigs = Object.fromEntries(Object.entries(TWIGS).map(([name, make]) => [name, {leafMap: {value: make()}}]));
+  const CARDS = '#define CARDS\n';
+  const treeLevel = (geometry, range, soft, width) => ({geometry, from: range[0], to: range[3],
+    material: material(shared, {range, soft, vertex: treeVertex.replace('WIDTH', width), fragment: treeFragment, side: T.DoubleSide})});
+  const branches = (geometry, range) => ({geometry, from: range[0], to: range[3], material: material(shared, {range, own: twigs.spruce, cut: true,
+    vertex: CARDS + treeVertex.replace('WIDTH', '1.'), fragment: branchFragment, side: T.DoubleSide})});
+  const wood = (cells, stride) => (i, j, size) => {
+    const o = buffers(cells);
+    for (let v = 0; v < cells; v++) {
+      for (let u = 0; u < cells; u++) {
+        const t = tree((i * cells + u) * stride, (j * cells + v) * stride);
+        if (t) put(o, t.x, height(t.x, t.n) - .4, t.n, t.size, t.seed * 40, 0, 0, t.seed);
+      }
+    }
+    return o;
+  };
+  const layers = [
+    // The richer the tree, the smaller its patches: hardly any are drawn where they do not show.
+    createPatches(scene, terrain, {size: 40, margin: 34, fill: wood(8, 1), levels: [branches(spruce(24, 7, 2, random), [0, 0, 35, 55])]}),
+    createPatches(scene, terrain, {size: 80, margin: 34, fill: wood(16, 1), levels: [branches(spruce(18, 7, 1, random), [35, 55, 150, 210])]}),
+    createPatches(scene, terrain, {size: 160, margin: 34, fill: wood(32, 1), levels: [treeLevel(cones(3, 6), [150, 210, 600, 850], 0, '1.05')]}),
+    createPatches(scene, terrain, {size: 640, margin: 34, fill: wood(64, 2), levels: [
+      treeLevel(cones(2, 5), [600, 850, 1800, 2200], 0, '1.85'),
+      treeLevel(cones(1, 5), [1800, 2200, 4800, 5600], 150, '1.9')]})
+  ];
+
+  // ---- dwarf pine ----
+  const pine = (cells, gap, scale) => (i, j) => {
+    const o = buffers(cells);
+    for (let v = 0; v < cells; v++) {
+      for (let u = 0; u < cells; u++) {
+        const I = i * cells + u, J = j * cells + v, a = random(I + 5, J * 3), b = random(J + 77, I - 9);
+        const x = (I + a) * gap, n = (J + b) * gap, g = ground(x, n), h = height(x, n);
+        if ((g & 7) !== 2 || h < 1300 || random(I >> 2, J >> 2) < .12) continue;
+        const wide = (.8 + .9 * random(I - 3, J + 8)) * (h > 1750 ? .75 : 1);
+        if (trail(x, n) < .3 + wide * 1.2 || stream(x, n) < wide * .8 || water(x, n) > h - .2 || onStone(x, n, .3)) continue;
+        const [sx, sn] = steep(x, n);
+        put(o, x, h - .25, n, wide * scale, a * 7, -sx, sn, b);
+      }
+    }
+    return o;
+  };
+  const pineLevel = (geometry, range, soft) => ({geometry, from: range[0], to: range[3],
+    material: material(shared, {range, soft, vertex: bushVertex, fragment: bushFragment, side: T.DoubleSide})});
+  const brushes = (geometry, range) => ({geometry, from: range[0], to: range[3], material: material(shared, {range, own: twigs.pine, cut: true,
+    vertex: CARDS + bushVertex, fragment: CARDS + bushFragment, side: T.DoubleSide})});
+  layers.push(
+    createPatches(scene, terrain, {size: 80, fill: pine(32, 2.5, 1), levels: [
+      brushes(shrub(84, .5, .74, random), [0, 0, 22, 34]), brushes(shrub(34, .72, .74, random), [22, 34, 100, 140]), pineLevel(bush(7), [100, 140, 330, 430], 0)]}),
+    createPatches(scene, terrain, {size: 320, fill: pine(56, 320 / 56, 2.1), levels: [
+      pineLevel(bush(3), [330, 430, 1700, 2200], 80)]}));
+
+  // ---- stones: many small ones close by, crags visible from afar ----
+  const stones = (gap, small, large, power, chance) => remember((I, J) => {
+    const a = random(I + 31, J - 5), b = random(J - 71, I + 13), c = random(I * 3 + 1, J * 5 + 2);
+    const x = (I + a) * gap, n = (J + b) * gap, g = ground(x, n), cls = g & 7;
+    if (cls === 7 || cls === 6) return null;
+    const [sx, sn] = steep(x, n), slope = Math.hypot(sx, sn);
+    // Loose stones do not lie on walls; only ribs of the wall itself stand out there.
+    if (small < 3 && slope > .8 + .4 * a) return null;
+    const wooded = g >> 3 > 1, wash = small < 1 && stream(x, n) < 2.5 ? small < .3 ? .85 : .4 : 0;                    // boulders line the streams
+    if (c > Math.max(wash, wooded ? chance[2] : cls === 4 ? chance[0] : cls === 5 ? chance[1] : slope > .85 ? chance[1] * .7 : chance[2])) return null;
+    const size = small + (large - small) * random(I + 3, J * 7) ** power;
+    if (trail(x, n) < (size > .3 ? .3 + size * 1.3 : 0)) return null;
+    // Lean with the slope, only partly on walls.
+    const k = slope > 1.6 ? 1.6 / slope : 1;
+    return {x, n, size, sink: slope > .9 ? .5 : .16, lx: -sx * k, ln: sn * k, turn: b * 7, seed: a};
+  });
+  // Height of the stones' surface at (x, n): the shape in stoneVertex as a flattened dome.
+  function dome(o, x, n, inward = 0) {
+    const dx = x - o.x, dz = o.n - n, s = Math.sin(o.turn), c = Math.cos(o.turn), half = o.size * .92;
+    const r = Math.max(0, Math.hypot((dx * s + dz * c) / (.8 + .6 * (o.seed * 11.9 % 1)), dx * c - dz * s) - inward) / half;
+    return r < 1 ? height(o.x, o.n) - o.size * o.sink - dx * o.lx - dz * o.ln + o.size * .9 * (.55 + .5 * (o.seed * 5.3 % 1)) * Math.sqrt(1 - r ** 4) * Math.hypot(o.lx, 1, o.ln) : -Infinity;
+  }
+  function around(find, step, x, n, visit) {
+    const I = Math.floor(x / step), J = Math.floor(n / step);
+    for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) { const o = find(i, j); if (o) visit(o); }
+  }
+  function onStone(x, n, gap) {
+    let hit = false;
+    const test = o => { hit ||= Math.hypot(x - o.x, n - o.n) < o.size * 1.05 + gap; };
+    around(boulder, BOULDER, x, n, test);
+    if (!hit) around(crag, CRAG, x, n, test);
+    return hit;
+  }
+  const scatter = (cells, stone) => (i, j) => {
+    const o = buffers(cells);
+    for (let v = 0; v < cells; v++) {
+      for (let u = 0; u < cells; u++) {
+        const s = stone(i * cells + u, j * cells + v);
+        if (s) put(o, s.x, height(s.x, s.n) - s.size * s.sink, s.n, s.size, s.turn, s.lx, s.ln, s.seed);
+      }
+    }
+    return o;
+  };
+  const ball = detail => mesh(Array.from(new T.IcosahedronGeometry(1, detail).attributes.position.array));
+  const PEBBLE = 40 / 26, BOULDER = 160 / 24, CRAG = 16;
+  const pebble = stones(PEBBLE, .12, .85, 3, [.75, .4, .02]), boulder = stones(BOULDER, .7, 3.6, 3, [.5, .6, .008]), crag = stones(CRAG, 3, 11, 3, [.06, .34, 0]);
+  const stoneLevel = (geometry, range, soft) => ({geometry, from: range[0], to: range[3],
+    material: material(shared, {range, soft, vertex: stoneVertex, fragment: stoneFragment})});
+  layers.push(
+    createPatches(scene, terrain, {size: 40, fill: scatter(26, pebble), levels: [
+      stoneLevel(ball(4), [0, 0, 18, 26], 0), stoneLevel(ball(1), [18, 26, 130, 210], 30)]}),
+    createPatches(scene, terrain, {size: 160, fill: scatter(24, boulder), levels: [
+      stoneLevel(ball(8), [0, 0, 50, 70], 0), stoneLevel(ball(3), [50, 70, 240, 300], 0), stoneLevel(ball(1), [240, 300, 900, 1300], 200)]}),
+    createPatches(scene, terrain, {size: 640, fill: scatter(40, crag), levels: [
+      stoneLevel(ball(9), [0, 0, 180, 240], 0), stoneLevel(ball(3), [180, 240, 700, 900], 0), stoneLevel(ball(1), [700, 900, 3400, 4600], 500)]}));
+
+  // ---- grass, and bilberry under the trees and on the slopes above them ----
+  const low = (cells, gap, plant) => (i, j) => {
+    const o = buffers(cells);
+    for (let v = 0; v < cells; v++) {
+      for (let u = 0; u < cells; u++) {
+        const I = i * cells + u, J = j * cells + v, a = random(I, J + 3), b = random(J, I + 9), c = random(I + 2, J + 6);
+        const x = (I + a) * gap, n = (J + b) * gap, g = ground(x, n), h = height(x, n), size = plant(g & 7, (g >> 3) > 1 || (g & 7) === 1, h, b, c, x, n);
+        if (!size || trail(x, n) < .1 || stream(x, n) < .2 || water(x, n) > h) continue;
+        const [sx, sn] = steep(x, n), slope = Math.hypot(sx, sn);
+        // Tufts hold on to ledges, not to walls.
+        if (slope > .8 + .7 * b) continue;
+        const k = slope > 1 ? 1 / slope : 1;
+        put(o, x, h - .03, n, size, a * 7, -sx * k, sn * k, c);
+      }
+    }
+    return o;
+  };
+  const grass = (cls, wood, h, b, c) => cls > 3 && !(cls === 5 && c < .25 || cls === 4 && c < .06) || h > 2350 || wood && c < .72 ? 0
+    : (wood ? .16 : .19) + .2 * b * (h > 1800 ? .7 : 1);
+  const berries = (cls, wood, h, b, c, x, n) => {
+    const drift = noise(x, n, 23) * .65 + noise(x + 400, n, 7) * .35;
+    return wood ? cls < 4 && drift > .42 && h > 850 && c < .8 && .26 + .16 * b : cls < 4 && h > 1350 && h < 1950 && drift > .57 && c < .8 && .16 + .1 * b;
+  };
+  layers.push(
+    ...[[32, 58, 40, 95], [16, 44, 14, 30]].map(([size, cells, near, far]) => createPatches(scene, terrain, {size, fill: low(cells, size / cells, grass), margin: 2, levels: [{geometry: tussock(3, 1.7), from: 0, to: far,
+      material: material(shared, {range: [0, 0, near, far], soft: 12, own: twigs.grass, cut: true, vertex: grassVertex, fragment: grassFragment, side: T.DoubleSide})}]})),
+    createPatches(scene, terrain, {size: 32, fill: low(36, 32 / 36, berries), margin: 2, levels: [{geometry: shrub(16, .85, 0, random), from: 0, to: 80,
+      material: material(shared, {range: [0, 0, 40, 80], soft: 14, own: twigs.leaves, cut: true, vertex: CARDS + bushVertex, fragment: berryFragment, side: T.DoubleSide})}]}));
+
+  const flowers = createFlowers(scene, terrain, shared, {trail, stream}, onStone);
+  layers.push(flowers.update);
+
+  return {
+    flowers,
+    // reach < 1 shortens every distance on slow machines.
+    update(points, eye, reach, budget) {
+      shared.reach.value = reach;
+      const until = performance.now() + budget;
+      let missing = 0;
+      for (const layer of layers) if (layer(points, eye, reach, until)) missing++;
+      return missing;
+    },
+    // Ground or the stone lying on it.
+    solid(x, n) {
+      let top = height(x, n);
+      const higher = o => { top = Math.max(top, dome(o, x, n)); };
+      around(pebble, PEBBLE, x, n, higher);
+      around(boulder, BOULDER, x, n, higher);
+      around(crag, CRAG, x, n, higher);
+      return top;
+    },
+    // Top of a tree near (x, n), if there is one.
+    treetop(x, n) {
+      let best = null;
+      around(tree, GAP, x, n, o => { if (!best || o.size > best.size) best = o; });
+      return best && {x: best.x, n: best.n, y: height(best.x, best.n) - .4 + best.size * .97};
+    },
+    // Move a point out of stones that are too high to step on from height y, and out of tree trunks.
+    push(p, gap, trunks, y = -Infinity) {
+      if (trunks) around(tree, GAP, p.x, p.n, o => {
+        const dx = p.x - o.x, dn = p.n - o.n, d = Math.hypot(dx, dn), r = o.size * .013 + gap;
+        if (d < r && d > .001) { p.x = o.x + dx / d * r; p.n = o.n + dn / d * r; }
+      });
+      for (const [find, step] of [[boulder, BOULDER], [crag, CRAG]]) around(find, step, p.x, p.n, o => {
+        for (let k = 0; k < 40 && dome(o, p.x, p.n, .25) > y + .5; k++) {
+          const dx = p.x - o.x, dn = p.n - o.n, d = Math.hypot(dx, dn) || 1;
+          p.x += dx / d * .08 * o.size / 3 + (dx ? 0 : .01);
+          p.n += dn / d * .08 * o.size / 3;
+        }
+      });
+      return p;
+    }
+  };
+}
