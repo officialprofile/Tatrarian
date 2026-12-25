@@ -211,6 +211,11 @@ export function createSound() {
       level(out.gain, on ? 1 : 0, .15);
       return on;
     },
+    // Some first keys do not count for the browser: try again until it plays. Returns whether it does.
+    wake() {
+      if (on && ctx.state !== 'running') ctx.resume();
+      return ctx.state === 'running';
+    },
     // env: {height, above, forest, stream, fall, fire, swim, sun, winter, wind, rain, thunder}
     update(dt, env) {
       if (!on) return;

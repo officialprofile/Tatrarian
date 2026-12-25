@@ -77,6 +77,7 @@ function limb(root, middle, end, back) {
   };
 }
 
+const BACK = .44;      // how far behind the feet one sits
 let shape;
 export function hiker(uniforms) {
   shape ??= sculpt({bones: BONES, parts: PARTS, cell: .0125, blend: .015, paint(p, n, tag) {
@@ -101,9 +102,11 @@ export function hiker(uniforms) {
   });
   const reach = ['L', 'R'].map(k => limb(J['arm' + k], J['fore' + k], J['hand' + k], -1)), kick = ['L', 'R'].map(k => limb(J['thigh' + k], J['shin' + k], J['foot' + k], 1));
   const v = new T.Vector3(), elbow = new T.Vector3(), wrap = q => atan2(sin(q), cos(q));
-  let phase = 0, clock = 0, pace = 0, swimming = 0, flying = 0, pitch = 0, look = 0, still = 0, stroke = 0, low = 0;
+  let seat = 0, phase = 0, clock = 0, pace = 0, swimming = 0, flying = 0, pitch = 0, look = 0, still = 0, stroke = 0, low = 0;
 
-  function update(dt, {speed = 0, turn = 0, air = false, swim = false, height, onStep, onStroke}) {
+  function update(dt, {speed = 0, turn = 0, air = false, swim = false, sit = false, height, onStep, onStroke}) {
+    it.seat = seat = clamp(seat + (sit ? dt : -dt) / (swim ? .3 : .95), 0, 1);
+    const down = smooth(seat, 0, 1);
     clock += dt;
     pace += (speed - pace) * min(1, dt * 8);
     still = speed ? 0 : still + dt;
@@ -145,11 +148,17 @@ export function hiker(uniforms) {
     const lean = .05 * move + run * .16 + max(0, pitch) * .5 + min(0, pitch) * .22;
     h.position.y -= swimming * lerp(.36 + sin(tread) * .012, .235 - .025 * sin((stroke - .3) * TAU), along);
     h.rotation.set(lean * .4 + swimming * prone[0], fore * -.09, over * .035, 'YXZ');
-    J.spine.rotation.set(lean * .4 + swimming * prone[1] * .5, fore * .09, over * -.025);
-    J.chest.rotation.set(lean * .35 + sin(clock * 1.6) * .008 + swimming * prone[1] * .5, fore * lerp(.1, .17, run) - turn * .04, over * -.01);
+    if (down) {
+      // Sitting down: the hips go back and down behind the feet, the trunk leans over them on the way.
+      h.position.y = lerp(h.position.y, at(-BACK) + .16, down);
+      h.position.z = -BACK * down;
+      h.rotation.x += down * -.12 + sin(PI * down) * .62;
+    }
+    J.spine.rotation.set(down * .2 + lean * .4 + swimming * prone[1] * .5, fore * .09, over * -.025);
+    J.chest.rotation.set(down * .17 + lean * .35 + sin(clock * 1.6) * .008 + swimming * prone[1] * .5, fore * lerp(.1, .17, run) - turn * .04, over * -.01);
     const idle = 1 - move;
     look += ((idle * sin(clock * .27) * .6 * (still > 2 ? 1 : 0) + turn * .3) - look) * min(1, dt * 2.5);
-    J.neck.rotation.set(-lean * .5 + swimming * prone[2], look * .4 - fore * .1, 0);
+    J.neck.rotation.set(-lean * .5 - down * .1 - sin(PI * down) * .25 + swimming * prone[2], look * .4 - fore * .1, 0);
     face.update(dt);
     J.head.rotation.set(-lean * .5 + pitch * -.15 * S + swimming * prone[2] * 1.1, look * .6, 0);
 
@@ -181,12 +190,33 @@ export function hiker(uniforms) {
       l.bones[0].rotation.set(wrap(t1 - base), 0, 0);
       l.bones[1].rotation.set(wrap(t2 - t1), 0, 0);
       l.bones[2].rotation.set(wrap(f.tilt - pitch * (l.down ? 1 : .4) - t2), 0, 0);
+      if (down) settle(i, f, down, at);
       if (swimming < .01) return;
       const s = i ? -1 : 1, turn_ = tread * .8 + i * PI, push = loop(LEGS, stroke), foot = loop(FEET, stroke);
       const paddle = [.1 + .07 * cos(turn_), -.62 + .07 * sin(turn_), .02 + .14 * cos(turn_), .3, 0, 1].map((q, j) => lerp(q, push[j], along));
       kick[i](paddle[0] * s, paddle[1], paddle[2], paddle[3] * s, paddle[4], paddle[5], swimming);
       l.bones[2].rotation.set(lerp(l.bones[2].rotation.x, lerp(.5, foot[0], along), swimming), foot[1] * s * along, 0);
     });
+  }
+  // Knees up, feet on the ground, forearms on the knees.
+  const Q = new T.Quaternion(), flat = new T.Quaternion(), SIDE = new T.Vector3(1, 0, 0);
+  function settle(i, foot, down, at) {
+    const s = i ? -1 : 1, l = legs[i], k = 'LR'[i], h = J.hips, arm = J['arm' + k], early = smooth(down, 0, .2), late = smooth(down, .45, 1), z = foot.z + .13 * down;
+    h.updateMatrixWorld(true);
+    v.set(s * lerp(.1, .15 + .02 * i, down), at(z) + l.ankle[0], z);
+    h.worldToLocal(root.localToWorld(v)).sub(l.bones[0].position);
+    kick[i](v.x, v.y, v.z, s * .3, .5, 1, early);
+    flat.setFromAxisAngle(SIDE, -pitch);
+    Q.copy(h.quaternion).multiply(l.bones[0].quaternion).multiply(l.bones[1].quaternion).invert().multiply(flat);
+    l.bones[2].quaternion.slerp(Q, early);
+    h.updateMatrixWorld(true);
+    root.worldToLocal(l.bones[1].getWorldPosition(v));
+    v.x += s * (i ? .0 : -.02);
+    v.y += .105;
+    v.z += .085 + .03 * i;
+    J.chest.worldToLocal(root.localToWorld(v)).sub(arm.position);
+    reach[i](v.x, v.y, v.z, s * .9, -.6, -.5, late);
+    J['hand' + k].rotation.x = lerp(J['hand' + k].rotation.x, .55, late);
   }
   return Object.assign(it, {update, shade: (...a) => limbs.forEach(l => l.shade(...a)), submerge: level => limbs.forEach(l => l.submerge(level))});
 }

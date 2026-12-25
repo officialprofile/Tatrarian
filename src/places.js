@@ -20,7 +20,7 @@ const el = (tag, cls, text) => {
   return node;
 };
 
-export function createPlaces({places, valleys, trails, marks, terrain, camera, controls, dom}) {
+export function createPlaces({places, valleys, trails, marks, terrain, camera, controls, gallery, dom}) {
   // Important summits come first: named in Wikipedia and high.
   for (const p of places) {
     p.r = (RANK[p.k]?.[0] || 1) + (p.d ? 2 : 0) + (p.k === 'peak' ? Math.max(0, p.e - 1800) / 400 : 0);
@@ -110,13 +110,16 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
 
   const link = (cls, text, href) => Object.assign(el('a', cls, text), {href, target: '_blank', rel: 'noreferrer'});
   // A photograph from Wikimedia Commons with its author and licence.
-  function photograph([file, w, h, author, licence]) {
-    const name = encodeURIComponent(file), figure = el('figure'), img = el('img');
+  function photograph([file, w, h, author, licence], article) {
+    const name = encodeURIComponent(file), figure = el('figure'), open = el('button', 'enlarge'), img = el('img');
+    open.setAttribute('aria-label', 'Powiększ zdjęcie');
+    open.onclick = () => gallery.open([file, w, h, author, licence], article);
+    open.append(img);
     img.alt = '';
     img.style.aspectRatio = Math.max(.9, Math.min(2.2, w / h));
     img.onerror = () => figure.remove();
     img.src = `https://commons.wikimedia.org/wiki/Special:FilePath/${name}?width=500`;
-    figure.append(img, link('', ['fot.', author, '·', licence].filter(Boolean).join(' '), `https://commons.wikimedia.org/wiki/File:${name}`));
+    figure.append(open, link('', ['fot.', author, '·', licence].filter(Boolean).join(' '), `https://commons.wikimedia.org/wiki/File:${name}`));
     return figure;
   }
 
@@ -152,7 +155,7 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
       ['where', found.valley && found.valley !== found.title && found.valley],
       ['desc', item?.d],
       ['trail', trail.length && `szlak: ${[...new Set(trail.map(t => t.n || t.c))].slice(0, 3).join(' · ')}`]
-    ], extra, item?.i && photograph(item.i));
+    ], extra, item?.i && photograph(item.i, item.wiki));
   }
 
   // The ground under a point of the screen.

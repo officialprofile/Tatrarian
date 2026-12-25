@@ -7,6 +7,10 @@ import {decode, distanceIndex, FAR} from '../src/paths.js';
 import {WEATHER, createWeather, preset, tatraTime} from '../src/weather.js';
 import {MONTHS} from '../src/season.js';
 import {FLOWERS} from '../src/flowers.js';
+import {album} from '../src/gallery.js';
+import {createBridges} from '../src/bridges.js';
+import {SPEC, shaping} from '../src/quadruped.js';
+import {finish} from '../src/creature.js';
 
 test('height unpacking undoes the two-way differences', () => {
   // 2 x 3 grid in decimetres, packed as in pipeline/build.py.
@@ -160,4 +164,33 @@ test('landmarks and photographs', {skip: !existsSync(new URL('marks.json', data)
   const shown = places.filter(p => p.i);
   assert.ok(shown.length > 1000);
   for (const {n, i: [file, w, h, , licence]} of shown) assert.ok(file && w > 0 && h > 0 && licence, n);
+});
+
+test('an album holds the photograph of the card and the free photographs of the article', () => {
+  const page = (title, more = {}) => ({title, imageinfo: [{mime: 'image/jpeg', width: 2000, url: 'u', thumburl: 't', descriptionurl: 'd', extmetadata: {LicenseShortName: {value: 'CC BY-SA 4.0'}, Artist: {value: '<a href="x">Jan &amp; Ewa</a>'}}, ...more}]});
+  const list = album(['Staw_w_Tatrach.jpg', 1200, 800, 'Anna', 'CC BY 3.0'], [page('Plik:Staw w Tatrach.jpg'), page('Plik:Grań.jpg'), page('Plik:Mapa Tatr.jpg'), page('Plik:Small.jpg', {width: 300}),
+    page('Plik:Znak.svg', {mime: 'image/svg+xml'}), page('Plik:Own.jpg', {extmetadata: {LicenseShortName: {value: 'All rights reserved'}}}), {title: 'Plik:Missing.jpg'}]);
+  assert.deepEqual(list.map(q => q.text), ['fot. Anna · CC BY 3.0', 'fot. Jan & Ewa · CC BY-SA 4.0']);
+});
+
+test('railings hold you on a bridge, and open where another bridge joins', () => {
+  // [kind, width, heights, x, n, steps...] in decimetres: 40 m to the east, 1.4 m wide; a second one crosses it.
+  const terrain = {size: 1000, height: () => 0, fine: () => true}, along = [0, 14, 50, 50, 1000, 1000, 400, 0], across = [0, 14, 50, 50, 1200, 800, 0, 400];
+  const walk = (bridges, from, step, count = 100) => { let q = from; for (let i = 0; i < count; i++) q = bridges.rail(q, {x: q.x + step[0], n: q.n + step[1]}, .3, 5.1, 1.8); return q; };
+  const one = createBridges(null, terrain, {}, [along]), two = createBridges(null, terrain, {}, [along, across]);
+  assert.ok(Math.abs(one.deck(110, 100) - 5.1) < .01 && one.deck(110, 102) === -Infinity);
+  for (const side of [-1, 1]) {
+    assert.ok(Math.abs(walk(one, {x: 110, n: 100}, [0, side * .05]).n - 100) < .5, 'from the deck');
+    assert.ok(Math.abs(walk(one, {x: 110, n: 100 + side * 4}, [0, -side * .05]).n - 100) > .8, 'from outside');
+  }
+  assert.ok(walk(one, {x: 98, n: 100}, [.1, 0], 440).x > 141.9, 'in at one end and out at the other');
+  assert.ok(walk(two, {x: 101, n: 100}, [.1, 0], 380).x > 138.9, 'past the crossing');
+});
+
+test('every animal has a whole skin and ears above its skull', () => {
+  for (const kind in SPEC) {
+    const {geometry, eye, nose, ears} = finish(shaping(kind)), {position, normal, tint, skinWeight} = geometry.attributes;
+    for (const {array} of [position, normal, tint, skinWeight]) assert.ok(array.every(Number.isFinite), kind);
+    assert.ok(nose[2] > eye[2] && ears.length === 2 && ears.every(e => e.tip[1] > eye[1]), kind);
+  }
 });

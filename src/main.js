@@ -25,6 +25,8 @@ import {shadingUniforms, LAYER} from './shading.js';
 import {WEATHER, createWeather, createPrecipitation, tatraTime, weatherNow} from './weather.js';
 import {createDial} from './dial.js';
 import {createCamp} from './camp.js';
+import {createShadows} from './shadows.js';
+import {createGallery} from './gallery.js';
 
 const $ = id => document.getElementById(id);
 const json = async name => {
@@ -35,7 +37,7 @@ const json = async name => {
 
 async function start() {
   const canvas = $('scene');
-  const renderer = new T.WebGLRenderer({canvas, antialias: true, stencil: true});
+  const renderer = new T.WebGLRenderer({canvas, antialias: true});
   let ratio = Math.min(devicePixelRatio, 1.75);
   renderer.setPixelRatio(ratio);
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, 1.2, 90000);
@@ -71,8 +73,8 @@ async function start() {
   const buildings = await createBuildings(scene, terrain, uniforms);
   const bridges = createBridges(scene, terrain, uniforms, roads.bridges), ride = createLifts(scene, terrain, uniforms, lifts), landmarks = createLandmarks(scene, terrain, uniforms, buildings, marks), {solid} = flora;
   terrain.deck = bridges.deck;
-  // Feet stand on bridges too.
-  flora.solid = (x, n) => Math.max(solid(x, n), bridges.deck(x, n));
+  // Feet stand on bridges too, unless they are at height y well below.
+  flora.solid = (x, n, y = Infinity) => { const deck = bridges.deck(x, n); return deck > y + .9 ? solid(x, n) : Math.max(solid(x, n), deck); };
   const markers = createMarkers(scene, terrain, trails, street);
   const sound = createSound();
   // What is under the feet, for the sound of a step.
@@ -87,7 +89,7 @@ async function start() {
     if (trail(x, n) < .2) return 'gravel';
     return g === 4 ? 'scree' : g === 5 ? 'rock' : terrain.canopy(x, n) > 4 ? 'forest' : 'grass';
   };
-  const controls = createControls(canvas, camera, scene, terrain, flora, buildings, uniforms, {
+  const controls = createControls(canvas, camera, scene, terrain, flora, buildings, bridges, uniforms, {
     onStep: (who, weight, x, n, pan) => sound.step(underfoot(x, n), weight, pan),
     onSplash: force => sound.splash(force),
     onStroke: (force, kick) => sound.stroke(force, kick, Math.random() * .3 - .15)
@@ -95,11 +97,12 @@ async function start() {
   const camp = createCamp(scene, terrain, flora, buildings, uniforms, controls.bodies.hiker, (x, n) => Math.min(stream(x, n), trail(x, n))), {push} = flora;
   // Crosses and towers, the fire and the tent stand in the way like stones do.
   flora.push = (p, gap, ...more) => camp.push(landmarks.push(push(p, gap, ...more), gap), gap);
-  const ui = createPlaces({places, valleys, trails, marks, terrain, camera, controls,
+  const ui = createPlaces({places, valleys, trails, marks, terrain, camera, controls, gallery: createGallery($('gallery')),
     dom: {labels: $('labels'), search: $('search'), results: $('results'), card: $('card'), panels: ['tools', 'skyPanel', 'mapBox', 'finder'].map($)}});
   const map = createMinimap($('mapBox'), $('map'), terrain, trails, controls);
   const animals = createWildlife(scene, terrain, flora, buildings, uniforms, camera, {onAppear: kind => sound.voice(kind, Math.random() - .5)});
   const slides = createSlides(scene, terrain, uniforms, camera, controls.state.body, sound);
+  const shadows = createShadows(renderer, uniforms);
   const falls = places.filter(p => p.k === 'waterfall');
 
   // Start above Morskie Oko, looking towards Rysy.
@@ -169,6 +172,13 @@ async function start() {
     };
   };
   let lines = true;
+  // Sound is on, but browsers let it begin only after the first click or key.
+  let begun = false;
+  const begin = () => {
+    if (!begun) { begun = true; sound.toggle(); }
+    else if (sound.wake()) for (const type of ['pointerup', 'keydown']) removeEventListener(type, begin, true);
+  };
+  for (const type of ['pointerup', 'keydown']) addEventListener(type, begin, true);
   toggle('sound', () => sound.toggle());
   // The colours of the trails: hidden, fading away close by, or steady.
   const colour = (on, steady = uniforms.trailsNear.value > 0) => {
@@ -198,10 +208,10 @@ async function start() {
     clearTimeout(calmDown);
     calmDown = setTimeout(() => document.body.classList.remove('awake'), 2200);
   };
-  $('zen').onclick = () => { $('zen').blur(); zen(true); };
   $('zenEnd').onclick = () => zen(false);
   for (const type of ['pointermove', 'pointerdown']) addEventListener(type, wake);
 
+  $('sit').onclick = () => { $('sit').blur(); controls.sit(); };
   // After sunset a hiker can make camp.
   for (const kind of ['fire', 'tent', 'torch']) $(kind).onclick = e => {
     const there = camp.toggle(kind, controls.state.body, controls.state.heading), b = e.currentTarget;
@@ -314,7 +324,10 @@ async function start() {
       shape = mode;
       for (const m of MODES) $(m).setAttribute('aria-pressed', String(m === mode));
       $('who').textContent = $(mode).textContent;
+      $('sit').hidden = mode === 'ghost';
     }
+    const seated = String(s.seated || s.perched || Boolean(s.travel?.low));
+    if ($('sit').getAttribute('aria-pressed') !== seated) $('sit').setAttribute('aria-pressed', seated);
     uniforms.body.value.copy(s.body);
     // More work per frame while the first view or the end of a glide is being filled in.
     const rush = now < 9000 || s.travel ? 3 : 1;
@@ -358,6 +371,7 @@ async function start() {
       for (const kind of ['fire', 'tent']) if (!camp.places[kind]) $(kind).setAttribute('aria-pressed', 'false');
       $('camp').hidden = mode !== 'hiker' || Boolean(s.travel) || s.swimming || light.up > .02 && !camp.torch && !camp.places.fire && !camp.places.tent;
     }
+    shadows(camera, controls.trunk(), animals.living.map(a => a.mesh));
     renderer.render(scene, camera);
     ui.place();
     $('rose').style.transform = `rotate(${-s.yaw}rad)`;

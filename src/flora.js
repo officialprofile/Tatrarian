@@ -155,7 +155,7 @@ const bushFragment = `
     float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.3, .7, vUp + (rough_ - .5) * .6);
     base = mix(base, vec3(.55, .59, .66), snow * .9);
     float through = pow(max(dot(normalize(vRel), sunDir), 0.), 4.) * .4 * open;
-    vec3 color = base * (sunColor * (max(dot(n, sunDir) * .7 + .3, 0.) + through) * vLit * (.35 + .75 * open) + ambient() * (.35 + .6 * open));
+    vec3 color = base * (sunColor * (max(dot(n, sunDir) * .7 + .3, 0.) + through) * vLit * uncovered(vRel) * (.35 + .75 * open) + ambient() * (.35 + .6 * open));
     gl_FragColor = vec4(air(color, vWorld), alpha);
     #include <colorspace_fragment>
   }`;
@@ -194,7 +194,7 @@ const stoneFragment = `
     float snow = smoothstep(snowLine - 120., snowLine + 160., vWorld.y) * smoothstep(.45, .7, n.y + (g.r - .5) * .4);
     base = mix(base, vec3(.55, .59, .66), snow);
     // Light thrown back by the ground reaches the undersides.
-    vec3 color = base * (sunColor * (max(dot(n, sunDir), 0.) + .09 * (1. - n.y)) * vLit + ambient() * (.62 + .36 * n.y));
+    vec3 color = base * (sunColor * (max(dot(n, sunDir), 0.) + .09 * (1. - n.y)) * vLit * uncovered(vRel) + ambient() * (.62 + .36 * n.y));
     gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>
   }`;
@@ -222,7 +222,7 @@ const grassFragment = `
     base = mix(base, vec3(.2, .17, .09), .6 * step(.9, c.b) + .5 * c.g);
     base *= (.3 + .8 * c.r) * mix(.55, 1.15, vUv.y);
     float through = pow(max(dot(normalize(vRel), sunDir), 0.), 3.) * .5 * vUv.y;
-    vec3 color = base * (sunColor * (max(sunDir.y, 0.) * .95 + through) * vLit + ambient() * .85);
+    vec3 color = base * (sunColor * (max(sunDir.y, 0.) * .95 + through) * vLit * uncovered(vRel) + ambient() * .85);
     gl_FragColor = vec4(air(color, vWorld), c.a);
     #include <colorspace_fragment>
   }`;
@@ -236,7 +236,7 @@ const berryFragment = `
     vec3 base = mix(mix(green, vec3(.12, .2, .05), fresh * .6), red, smoothstep(0., .8, autumn * (.6 + .8 * fract(vSeed * 7.7))));
     base = mix(base, vec3(.085, .06, .042), max(c.g, dry * .8)) * (.3 + .7 * c.r) * mix(.45, 1.2, vUp);
     base = mix(base, vec3(.55, .59, .66), smoothstep(snowLine - 100., snowLine + 100., vWorld.y));
-    vec3 color = base * (sunColor * max(dot(n, sunDir) * .6 + .4, 0.) * vLit + ambient() * .85);
+    vec3 color = base * (sunColor * max(dot(n, sunDir) * .6 + .4, 0.) * vLit * uncovered(vRel) + ambient() * .85);
     gl_FragColor = vec4(air(color, vWorld), c.a);
     #include <colorspace_fragment>
   }`;

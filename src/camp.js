@@ -69,34 +69,44 @@ function fireplace() {
   return s.done();
 }
 
-// A tunnel of cloth over two hoops: [metres along, half the width, height].
+// Two sloping walls that meet at a ridge between two poles, closed by a triangle at each end.
 function tentShape() {
-  const HOOPS = [[-1.45, .55, .16], [-1.1, .84, .72], [-.45, 1.02, 1.1], [.35, 1.05, 1.16], [.95, .98, .98], [1.5, .6, .14]], N = 12, position = [], tint = [], index = [], s = new Solid();
-  const rings = [];
-  for (let i = 0; i < HOOPS.length - 1; i++) for (let m = i ? 1 : 0; m <= 4; m++) { const t = m / 4, k = t * t * (3 - 2 * t); rings.push(HOOPS[i].map((v, c) => v + (HOOPS[i + 1][c] - v) * (c ? k : t))); }
-  rings.forEach(([z, w, h], i) => {
-    for (let k = 0; k <= N; k++) {
-      const a = k / N * PI, front = z > .97, x = cos(a) * w, y = max(0, sin(a)) ** .85 * h;
-      position.push(x, y, z);
+  const LONG = 1.2, WIDE = .92, TALL = 1.18, M = 8, position = [], tint = [], index = [], s = new Solid();
+  // rows of points from the ground to the ridge
+  const sheet = (columns, at, colour, turned) => {
+    const first = position.length / 3, N = columns.length;
+    for (let r = 0; r <= M; r++) for (const c of columns) {
+      const p = at(c, r / M);
+      position.push(...p);
       // A lantern inside shines through the cloth, most where it hangs.
-      tint.push(...(front ? abs(x) < .4 ? DOOR : PANEL : k < 2 || k > N - 2 ? PANEL : CLOTH), .035 + .2 * Math.exp(-((z - .1) ** 2) * 1.3 - ((y - .55) ** 2) * 3.5) * (front ? .5 : 1));
-      if (i && k) { const q = position.length / 3 - 1; index.push(q - N - 2, q, q - 1, q - N - 2, q - N - 1, q); }
+      tint.push(...colour(c, r / M), .035 + .2 * Math.exp(-(p[2] ** 2) * 1.6 - ((p[1] - .5) ** 2) * 4));
     }
-  });
+    for (let r = 1; r <= M; r++) for (let k = 1; k < N; k++) {
+      const q = first + r * N + k, face = [q - N - 1, q - N, q, q - N - 1, q, q - 1];
+      index.push(...(turned ? face.reverse() : face));
+    }
+  };
+  // The cloth hangs a little between the poles and the pegs.
+  const ridge = u => TALL - .035 * (1 - u * u), along = Array.from({length: 13}, (_, k) => k / 6 - 1);
+  for (const e of [-1, 1]) {
+    sheet(along, (u, v) => [e * (WIDE * (1 - v) - .06 * sin(PI * v) * (1 - .5 * u * u)), v * ridge(u), u * LONG], (u, v) => v < .1 ? PANEL : CLOTH, e < 0);
+    // The door in front hangs in two halves, with a gap between them.
+    const door = e > 0 ? [-1, -.62, -.6, -.07, -.05, .05, .07, .6, .62, 1] : [-1, -.5, 0, .5, 1];
+    sheet(door, (c, v) => [c * WIDE * (1 - v), v * TALL, e * (LONG + .05 * sin(PI * v) * (1 - c * c))], c => e < 0 ? PANEL : abs(c) < .055 ? [.02, .018, .016] : abs(c) < .61 ? DOOR : PANEL, e < 0);
+    s.beam([0, -.05, e * (LONG + .03)], [0, TALL + .07, e * (LONG + .03)], .028, .028, POLE);
+    // Guy lines and pegs: one from each end of the ridge, two along each wall.
+    const lines = [[[0, TALL, e * LONG], [0, .02, e * (LONG + 1.05)]], ...[-.55, .55].map(u => [[e * WIDE * .5, TALL * .48, u * LONG], [e * (WIDE + .5), .02, u * LONG * 1.25]])];
+    for (const [from, to] of lines) {
+      s.beam(from, to, .012, .012, [.6, .58, .5]);
+      s.beam([to[0], .06, to[2]], [to[0] * 1.03, -.12, to[2] * 1.03], .02, .02, POLE);
+    }
+  }
+  s.beam([0, TALL + .005, -LONG], [0, TALL + .005, LONG], .02, .012, PANEL);
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
   g.setAttribute('tint', new T.Float32BufferAttribute(tint, 4));
   g.setIndex(index);
   g.computeVertexNormals();
-  // Hoops outside the cloth, guy lines and pegs.
-  for (const [z, w, h] of [HOOPS[2], HOOPS[4]]) for (let k = 0; k < 14; k++) {
-    const at = a => [cos(a) * (w + .012), max(0, sin(a)) ** .85 * (h + .015), z];
-    s.beam(at(k / 14 * PI), at((k + 1) / 14 * PI), .018, .018, POLE);
-  }
-  for (const [x, z, dx, dz] of [[-1, -.45, -.75, -.4], [1, -.45, .75, -.4], [-1, .95, -.7, .55], [1, .95, .7, .55]]) {
-    s.beam([x * .72, .86, z], [x + dx, .02, z + dz], .012, .012, [.6, .58, .5]);
-    s.beam([x + dx, .06, z + dz], [x + dx * 1.04, -.12, z + dz * 1.04], .02, .02, POLE);
-  }
   return [g, s.done()];
 }
 

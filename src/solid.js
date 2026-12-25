@@ -29,7 +29,7 @@ const fragmentShader = `${LIGHT} ${AIR} varying vec3 vRel, vWorld, vNormal; vary
     vec3 n = normalize(vNormal), view = normalize(-vRel);
     // Snow lies on what is level.
     float snow = smoothstep(snowLine - 30., snowLine + 30., vWorld.y) * smoothstep(.6, .85, n.y) * .85 * (1. - step(.5, vTint.a));
-    vec3 color = mix(vTint.rgb, vec3(.6, .64, .7), snow) * (sunColor * max(dot(n, sunDir), 0.) * vLit + ambient() * (.6 + .4 * n.y));
+    vec3 color = mix(vTint.rgb, vec3(.6, .64, .7), snow) * (sunColor * max(dot(n, sunDir), 0.) * vLit * uncovered(vRel) + ambient() * (.6 + .4 * n.y));
     color += vTint.a * (fogColor * .25 * pow(1. - max(dot(n, view), 0.), 2.) + sunColor * vLit * pow(max(dot(reflect(-view, n), sunDir), 0.), 60.) * .6 + vec3(.9, .5, .2) * smoothstep(.5, .95, night));
     gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>

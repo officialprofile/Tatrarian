@@ -1,16 +1,18 @@
 // Birds of prey and ravens: a sculpted body and wings made of single, overlapping feathers.
 import * as T from 'three';
 import {sculpting, finish, embody, bead} from './creature.js';
+import {horn} from './quadruped.js';
 import {LIGHT, AIR} from './shading.js';
+import {caster, OTHERS} from './shadows.js';
 
 const {sin, cos, PI, max, min, abs, round} = Math, lerp = T.MathUtils.lerp, smooth = T.MathUtils.smoothstep;
 
 // All sizes in metres; the falcon has long pointed wings, the eagle broad ones with fingers.
 export const BIRDS = {
-  falcon: {arm: .165, hand: .075, primary: [.12, .135, .15, .17, .19, .212, .235, .252, .262, .245], secondary: .115, width: .034, tail: .165, body: 1,
+  falcon: {arm: .165, hand: .075, primary: [.12, .135, .15, .17, .19, .212, .235, .252, .262, .245], secondary: .115, width: .034, tail: .165, body: 1, hooked: 1, legs: 1.15,
     back: '#4d5a68', dark: '#22272e', pale: '#f0e6d2', bar: '#7d7264', hood: '#23272e', cere: '#e3b23a', bars: 1},
-  eagle: {arm: .42, hand: .17, primary: [.34, .37, .4, .43, .46, .49, .5, .5, .47, .41], secondary: .34, width: .085, tail: .34, body: 2.1, fingers: 1,
-    back: '#4a3120', dark: '#24170f', pale: '#5b4029', bar: '#33231a', hood: '#8d6232', cere: '#d9a72e', bars: .35},
+  eagle: {arm: .42, hand: .17, primary: [.34, .37, .4, .43, .46, .49, .5, .5, .47, .41], secondary: .34, width: .085, tail: .34, body: 2.1, fingers: 1, hooked: 1.15, legs: 1.3, flat: .86, iris: '#a8752a', nape: '#96744a',
+    back: '#4a3120', dark: '#24170f', pale: '#5b4029', bar: '#33231a', hood: '#3d281a', cere: '#cf9f30', bars: .35},
   raven: {arm: .23, hand: .1, primary: [.19, .2, .22, .24, .27, .29, .3, .29, .27, .22], secondary: .18, width: .048, tail: .24, body: 1.35, fingers: .6,
     back: '#14151a', dark: '#0b0b0e', pale: '#17181d', bar: '#101014', hood: '#121318', cere: '#15161a', bars: 0, beak: 1.7},
   // Small birds of the forest and of the rocks.
@@ -28,12 +30,17 @@ function* bodyShape(b) {
   const parts = [
     P('body', 'back', [0, .004, .06], [0, 0, -.07], [.05, .036], [1, .92, 1]), P('body', 'back', [0, 0, -.06], [0, .002, -.155], [.036, .013], [1.05, .8, 1]),
     P('body', 'chest', [0, -.012, .075], [0, -.012, .01], [.045, .04], [1, 1, 1]),
-    P('neck', 'neck', [0, .006, .095], [0, .018, .145], [.041, .034]), P('head', 'head', [0, .024, .158], [0, .022, .178], [.0335, .028], [.96, .95, 1])
+    P('neck', 'neck', [0, .006, .095], [0, .018, .145], [.041, .034]), P('head', 'head', [0, .024, .158], [0, .022, b.hooked ? .186 : .178], [.0335, .027], [.92, b.flat || .95, 1])
   ];
   return {bones, parts, ...yield* sculpting({bones, parts, cell: .0052 * k, blend: .011 * k, paint(p, n, tag) {
     const [x, y, z] = p.map(v => v / k);
     if (b.spots && tag !== 'head' && Math.sin(x * 330 + z * 90) * Math.sin(z * 260 - y * 120) * Math.sin(y * 300 + x * 80) > .25) return [b.spots, .5];
     if (b.flanks && tag === 'chest' && abs(x) > .024) return [b.flanks, .6];
+    // Golden feathers over the crown and the nape of an eagle.
+    if (b.nape && (tag === 'neck' || tag === 'head')) {
+      const t = smooth(n[1] + (.16 - z) * 7 + sin(x * 400 + z * 300) * .15, .1, .8) * smooth(z, .07, .1);
+      return ['#' + new T.Color(b.hood).lerp(new T.Color(b.nape), t).getHexString(), .75];
+    }
     if (tag === 'head') {
       // Dark hood with a moustache, white cheeks and throat.
       const moustache = z > .166 && z < .181 && y > -.004 && abs(x) > .012, cheek = b.bars === 1 && y < .024 && !moustache && (y < .012 || z < .168);
@@ -82,23 +89,34 @@ export function bird(kind, uniforms, {shadow = false} = {}) {
   root.add(tilt);
   tilt.add(J.body);
 
-  const beakSize = b.beak || 1, beak = bead(uniforms, 1, '#1c1d20');
-  beak.geometry = new T.ConeGeometry(.0105 * k, .034 * k * beakSize, 9, 5).translate(0, .017 * k * beakSize, 0).rotateX(PI / 2);
-  const bp = beak.geometry.attributes.position;                  // hooked tip
-  for (let i = 0; i < bp.count; i++) { const t = max(0, bp.getZ(i) / (.034 * k * beakSize)); bp.setY(i, bp.getY(i) - t * t * .011 * k); }
-  beak.geometry.computeVertexNormals();
-  beak.position.set(0, -.002 * k, .045 * k);
-  const cere = bead(uniforms, .0092 * k, b.cere, [1, .9, .8]);
-  cere.position.set(0, .001 * k, .046 * k);
-  J.head.add(beak, cere);
-  for (const s of [1, -1]) {
-    const ring = bead(uniforms, .0078 * k, b.cere), eye = bead(uniforms, .0072 * k, kind === 'eagle' ? '#6b3d10' : '#0a0706');
-    ring.position.set(s * .0245 * k, .0085 * k, .0265 * k);
-    eye.position.set(s * .0262 * k, .0088 * k, .0275 * k);
-    J.head.add(ring, eye);
+  if (b.hooked) {
+    // A deep beak bent down at the tip, with a wax-coloured root; the brow shades the eye.
+    const h = b.hooked, at = (y, z) => [0, y * k, z * k], beak = horn([at(-.001, .044), at(.0005, .059), at(-.004, .059 + .012 * h), at(-.017 * h, .059 + .0145 * h)], [.0125 * k * h, .001 * k], '#23242a', uniforms), cere = bead(uniforms, .0125 * k * h, b.cere, [.8, .95, .9]);
+    beak.scale.x = .72;
+    cere.position.set(0, -.0008 * k, .0535 * k);
+    J.head.add(beak, cere);
+  } else {
+    const long = .034 * k * (b.beak || 1), beak = bead(uniforms, 1, '#1c1d20'), g = beak.geometry = new T.ConeGeometry(.0105 * k, long, 9, 5).translate(0, long / 2, 0).rotateX(PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - max(0, p.getZ(i) / long) ** 2 * .008 * k);      // bent a little
+    g.computeVertexNormals();
+    beak.position.set(0, -.002 * k, .045 * k);
+    J.head.add(beak);
   }
-  const legs = [1, -1].map(s => {
-    const leg = new T.Group(), skin = b.cere;
+  for (const s of [1, -1]) {
+    const x = b.hooked ? .0262 : .0268, eye = bead(uniforms, .0074 * k, b.iris || '#0a0706');
+    eye.position.set(s * x * k, .0085 * k, .0275 * k);
+    if (b.hooked) {
+      const ring = bead(uniforms, .0082 * k, b.iris ? '#1c130c' : b.cere), brow = bead(uniforms, .0115 * k, b.hood, [.55, .42, 1.25]);
+      ring.position.set(s * (x - .0014) * k, .0082 * k, .0272 * k);
+      brow.position.set(s * (x + .0005) * k, .0155 * k, .0285 * k);
+      brow.rotation.set(.22, s * -.25, 0);
+      J.head.add(ring, brow);
+    }
+    if (b.iris) { const pupil = bead(uniforms, .0046 * k, '#040302'); pupil.position.set(s * (x + .0032) * k, .0085 * k, .029 * k); J.head.add(pupil); }
+    J.head.add(eye);
+  }
+  const tall = b.legs || 1, legs = [1, -1].map(s => {
+    const leg = new T.Group(), skin = new T.Color(b.cere).multiplyScalar(.62);
     const thigh = bead(uniforms, .017 * k, b.pale, [1, 1.7, 1]), shank = bead(uniforms, .0058 * k, skin, [1, 4.2, 1]);
     thigh.position.y = -.012 * k;
     shank.position.y = -.048 * k;
@@ -110,6 +128,7 @@ export function bird(kind, uniforms, {shadow = false} = {}) {
       leg.add(toe);
     }
     leg.position.set(s * .021 * k, -.03 * k, -.035 * k);
+    leg.scale.setScalar(tall);
     J.body.add(leg);
     return leg;
   });
@@ -125,7 +144,7 @@ export function bird(kind, uniforms, {shadow = false} = {}) {
     const put = (parent, at, length, width, fan, folded, level, row, i) => {
       const o = new T.Object3D();
       parent.add(o);
-      items.push({o, s, at, length, width, fan, folded, level, row, i});
+      items.push({o, s, at, length, width, fan, folded, level, row, i, hand: folded < 1});
     };
     const n = 11, W = b.width;
     for (let i = 0; i < n; i++) put(arm, [(i + .3) / n * b.arm, 0, -.012 * k], b.secondary * (1 + .12 * (1 - i / n)), W * 1.25, .06 + .16 * i / n, 1.2, 0, 0, i);
@@ -181,17 +200,19 @@ export function bird(kind, uniforms, {shadow = false} = {}) {
       }`}), items.length);
   plumage.frustumCulled = false;
   root.add(plumage);
-  let cast = null;
   if (shadow) {
-    cast = new T.InstancedMesh(g, it.darkness(), items.length);
+    const cast = new T.InstancedMesh(g, caster, items.length);
     cast.frustumCulled = false;
     cast.instanceMatrix = plumage.instanceMatrix;
-    cast.renderOrder = 5;
+    cast.layers.set(OTHERS);
     root.add(cast);
   }
 
   // ---- flight ----
   let phase = Math.random() * 6, beat = 0, fold = 0, perched = 0, clock = Math.random() * 60, spread = 0;
+  // Standing: how far the body rises, and the height that brings the toes to the ground.
+  // BACK: how far the hand of a closed wing turns to lie along the body.
+  const BACK = 1.31, RISE = .5, stand = .03 * cos(RISE) + .035 * sin(RISE) + .0745 * tall;
   const M = new T.Matrix4(), inverse = new T.Matrix4();
   function update(dt, {dive = 0, climb = 0, bank = 0, hover = 0, perch = 0, rate = 1, glide = .35}) {
     clock += dt;
@@ -203,15 +224,17 @@ export function bird(kind, uniforms, {shadow = false} = {}) {
     phase += dt * rate * (9 + 8 * hover + 3 * climb) * (1 - perched);
     // The downstroke is stretched and strong; on the upstroke the wrist folds.
     const up = sin(phase), stroke = (up > 0 ? up : up * .85) * beat, wrist = max(0, cos(phase)) * beat;
+    const tuck = 1 - .45 * perched;
     for (const {s, shoulder, arm, hand} of wings) {
       // Folded, the wings lie along the flanks like a roof.
-      shoulder.rotation.z = -s * perched * 1.02;
+      shoulder.rotation.set(perched * .1, 0, -s * perched * 1.02);
+      hand.position.x = s * b.arm * tuck;
       shoulder.position.x = s * (.03 + .012 * perched) * k;
       const lift = .1 + stroke * .72 + sin(clock * 1.7) * .015 - fold * .12;
       arm.rotation.set(-.05 - hover * .3 + cos(phase) * beat * .22, s * (-.2 + wrist * .25 + fold * 1.42), s * lift * (1 - perched), 'YXZ');
-      hand.rotation.set(0, s * (.24 + wrist * .55 - fold * 1.42 - spread * .12), s * (-.12 - wrist * .35 + stroke * .25 - fold * .05), 'YXZ');
+      hand.rotation.set(0, s * (.24 + wrist * .55 - fold * 1.42 - spread * .12 + perched * BACK), s * (-.12 - wrist * .35 + stroke * .25 - fold * .05), 'YXZ');
     }
-    fan.rotation.set(.04 + hover * .45 - climb * .1 + perched * .12, 0, -bank * .35, 'YXZ');
+    fan.rotation.set(.04 + hover * .45 - climb * .1 + perched * .3, 0, -bank * .35, 'YXZ');
     const bend = min(1, fold);
     for (const f of items) {
       const o = f.o;
@@ -219,22 +242,23 @@ export function bird(kind, uniforms, {shadow = false} = {}) {
         o.position.set(f.tail * .007 * k, .002 * k * (1 - abs(f.tail)), 0);
         o.rotation.set(0, -f.tail * lerp(.13, .62, spread) * (1 - perched * .5), 0);
       } else {
-        o.position.set(f.s * f.at[0], f.at[1] + f.level, f.at[2]);
+        o.position.set(f.s * f.at[0] * tuck, f.at[1] + f.level, f.at[2]);
         // Feathers slide together as the wing closes; loaded tips bend up.
-        o.rotation.set((f.row === 1 ? .1 * stroke : 0) + .05 + (f.row > 1 ? .07 * (f.row - 1) * .35 : 0), -f.s * lerp(f.fan * (1 - .12 * wrist), f.folded, bend), f.s * -.08, 'YXZ');
+        o.rotation.set((f.row === 1 ? .1 * stroke : 0) + .05 + (f.row > 1 ? .07 * (f.row - 1) * .35 : 0), -f.s * (lerp(f.fan * (1 - .12 * wrist), f.folded, bend) + (f.hand ? perched * BACK : 0)), f.s * -.08, 'YXZ');
       }
-      o.scale.set(f.width * f.s, f.length * .5, f.length);
+      // The quills of a closed wing slide under the coverts.
+      const long = f.length * (f.row === 1 ? 1 - .12 * perched : 1);
+      o.scale.set(f.width * f.s, long * .5, long);
     }
-    J.neck.rotation.set(perched * .75 - hover * .2, 0, 0);
-    J.head.rotation.set(perched * .5 + hover * .45, sin(clock * .47) * (perched * .9 + .12) * (sin(clock * .21) > 0 ? 1 : .3), -bank * .5);
-    tilt.rotation.set(-hover * .62 - perched * 1.02, 0, 0);
-    tilt.position.y = -stroke * .02 * k + perched * .072 * k;
-    for (const [i, leg] of legs.entries()) leg.rotation.set(lerp(1.35 - hover * .7, 1.02, perched), 0, (i ? -1 : 1) * .06);
+    J.neck.rotation.set(perched * -.35 - hover * .2, 0, 0);
+    J.head.rotation.set(perched * (RISE + .4) + hover * .45, sin(clock * .47) * (perched * .9 + .12) * (sin(clock * .21) > 0 ? 1 : .3), -bank * .5);
+    tilt.rotation.set(-hover * .62 - perched * RISE, 0, 0);
+    tilt.position.y = -stroke * .02 * k + perched * stand * k;
+    for (const [i, leg] of legs.entries()) leg.rotation.set(lerp(1.35 - hover * .7, RISE, perched), 0, (i ? -1 : 1) * .06);
     root.updateMatrixWorld(true);
     inverse.copy(root.matrixWorld).invert();
     items.forEach((f, i) => plumage.setMatrixAt(i, M.multiplyMatrices(inverse, f.o.matrixWorld)));
     plumage.instanceMatrix.needsUpdate = true;
   }
-  const shade = (light, floor, near, high = 0) => { it.shade(light, floor, near, high); if (cast) cast.visible = it.darkens(); };
-  return {...it, shade, update, plumage, dispose() { it.dispose(); g.dispose(); plumage.dispose(); plumage.material.dispose(); }};
+  return {...it, update, plumage, dispose() { it.dispose(); g.dispose(); plumage.dispose(); plumage.material.dispose(); }};
 }

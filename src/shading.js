@@ -80,7 +80,8 @@ export function shadingUniforms() {
   const [grain, slopes] = grainTextures();
   return {grain: {value: grain}, slopes: {value: slopes}, shade: {value: lit}, extent: {value: new T.Vector2(1, 1)},
     wind: {value: 1}, body: {value: new T.Vector3()}, peek: {value: new T.Vector4()}, rain: {value: 0}, ripple: {value: 0},
-    fire: {value: new T.Vector4()}, lamp: {value: new T.Vector4()}, beam: {value: new T.Vector3(0, 0, -1)}, sight: {value: new T.Vector4(1, 1, 1, 1)}, camp: {value: [new T.Vector4(), new T.Vector4()]}};
+    fire: {value: new T.Vector4()}, lamp: {value: new T.Vector4()}, beam: {value: new T.Vector3(0, 0, -1)}, sight: {value: new T.Vector4(1, 1, 1, 1)}, camp: {value: [new T.Vector4(), new T.Vector4()]},
+    castYou: {value: null}, castOthers: {value: null}, youFrom: {value: new T.Matrix4()}, othersFrom: {value: new T.Matrix4()}, casting: {value: new T.Vector4()}};
 }
 
 export const LIGHT = `
@@ -114,7 +115,38 @@ export const CEILING = `
     return fogColor * (mix(1., 1.2, smoothstep(0., .8, up)) + (b - .5) * .5 * smoothstep(.02, .35, up));
   }`;
 
-export const AIR = `${CEILING}
+// 0 in the shadow of an animal or the hiker (see shadows.js); rel: place relative to the camera.
+// casting: is there a picture of you, half its width in metres, and the same for the others.
+const SHADOWS = `
+  uniform sampler2DShadow castYou, castOthers; uniform mat4 youFrom, othersFrom; uniform vec4 casting;
+  float peer(sampler2DShadow map, vec3 q, float soft){
+    float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.283;
+    vec2 a = vec2(cos(turn), sin(turn)) * soft, b = vec2(-a.y, a.x);
+    float sum = texture(map, vec3(q.xy + a, q.z)) + texture(map, vec3(q.xy - a, q.z)) + texture(map, vec3(q.xy + b, q.z)) + texture(map, vec3(q.xy - b, q.z));
+    // All round lit or all round dark: only the edge of a shadow needs a closer look.
+    if (sum < .01 || sum > 3.99) return sum / 4.;
+    a = (a + b) * .5; b = vec2(-a.y, a.x);
+    sum += texture(map, vec3(q.xy + a, q.z)) + texture(map, vec3(q.xy - a, q.z)) + texture(map, vec3(q.xy + b, q.z)) + texture(map, vec3(q.xy - b, q.z));
+    return (sum + texture(map, q)) / 9.;
+  }
+  float uncovered(vec3 rel){
+    float light = 1.;
+    if (casting.x > 0.) {
+      vec3 q = (youFrom * vec4(rel, 1.)).xyz; vec2 e = abs(q.xy - .5);
+      if (max(e.x, e.y) < .5 && q.z > 0.) {
+        // The sun is a disc: the further away the ground, the softer and fainter the shadow.
+        float away = max(q.z - .5, 0.) * casting.y * 3.;
+        light = mix(peer(castYou, vec3(q.xy, min(q.z, .9999)), (.008 + away * .005) / casting.y / 2.), 1., smoothstep(12., 80., away));
+      }
+    }
+    if (casting.z > 0.) {
+      vec3 q = (othersFrom * vec4(rel, 1.)).xyz; vec2 e = abs(q.xy - .5);
+      if (max(e.x, e.y) < .5 && q.z > 0. && q.z < 1.) light = min(light, peer(castOthers, q, .02 / casting.w / 2. + .0004));
+    }
+    return light;
+  }`;
+
+export const AIR = `${CEILING} ${SHADOWS}
   // A campfire and a head torch: where they are in front of the camera, and how strong. sight: tangents of half
   // the field of view and the size of the picture, from which every pixel knows its own place.
   uniform vec4 fire, lamp, sight; uniform vec3 beam; float shone = 0.;

@@ -2,11 +2,14 @@
 // distance field), the skin follows a skeleton, and layered shells give it fur.
 import * as T from 'three';
 import {LIGHT, AIR} from './shading.js';
+import {caster, OTHERS} from './shadows.js';
 
 const {max, min, abs, floor, ceil, hypot, exp, log, sqrt} = Math;
 
 // part: {bone, tag, a, b, r: [ra, rb], s: [sx, sy, sz], box: [hx, hy, hz], group, cut: true takes the shape away from its group}
 // Negative groups are as soft as the body, but their skin never sticks to it.
+// fine: true melts with its fine neighbours over a short distance only, for the features of a face.
+const FINE = .4;
 function distance(p, x, y, z) {
   if (p.box) {
     const qx = abs(x - p.a[0]) - p.box[0], qy = abs(y - p.a[1]) - p.box[1], qz = abs(z - p.a[2]) - p.box[2];
@@ -35,7 +38,8 @@ function prepare(parts) {
 export function surfacePoint(parts, blend, from, dir) {
   prepare(parts);
   const l = hypot(...dir), at = t => from.map((v, i) => v + dir[i] / l * t);
-  const depth = p => -blend * log(parts.reduce((s, q) => s + (q.group ? 0 : exp(-distance(q, ...p) / blend)), 0));
+  const skin = parts.filter(q => !q.group), sum = (list, p, k) => list.reduce((s, q) => s + exp(-distance(q, ...p) / k), 0), soft = skin.filter(q => !q.fine), fine = skin.filter(q => q.fine);
+  const depth = p => -blend * log(sum(soft, p, blend) + sum(fine, p, blend * FINE) ** FINE);
   let t = 0;
   while (depth(at(t)) < 0 && t < 3) t += blend * .08;
   return at(t);
@@ -49,7 +53,8 @@ export function finish(steps) {
 export const sculpt = body => finish(sculpting(body));
 
 // Building a body takes up to 0.3 s, so it stops at every `yield` to let a frame be drawn.
-export function* sculpting({bones, parts, cell, blend, paint}) {
+// sheets: thin parts given as ready triangles [{bone, tags, position, normal, index}], such as ears.
+export function* sculpting({bones, parts, cell, blend, paint, sheets = []}) {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   prepare(parts);
   for (const p of parts) for (let i = 0; i < 3; i++) { lo[i] = min(lo[i], p.lo[i]); hi[i] = max(hi[i], p.hi[i]); }
@@ -57,17 +62,19 @@ export function* sculpting({bones, parts, cell, blend, paint}) {
   const [nx, ny, nz] = n, size = nx * ny * nz, field = new Float32Array(size).fill(1);
   // Parts of one group melt together; groups only touch.
   for (const group of new Set(parts.map(p => p.group || 0))) {
-    const k = blend / (group > 0 ? 3 : 1), sum = new Float32Array(size), reach = 5 * k + 2 * cell, own = parts.filter(q => (q.group || 0) === group);
+    const k = blend / (group > 0 ? 3 : 1), sum = new Float32Array(size), reach = 5 * k + 2 * cell, own = parts.filter(q => (q.group || 0) === group), fine = own.some(q => q.fine) && new Float32Array(size);
     for (const p of own.filter(q => !q.cut)) {
+      const into = p.fine ? fine : sum, soft = p.fine ? k * FINE : k;
       const from = p.lo.map((v, i) => max(0, floor((v - reach - origin[i]) / cell))), to = p.hi.map((v, i) => min(n[i] - 1, ceil((v + reach - origin[i]) / cell)));
       for (let c = from[2]; c <= to[2]; c++) {
         for (let b = from[1]; b <= to[1]; b++) for (let a = from[0]; a <= to[0]; a++) {
-          sum[(c * ny + b) * nx + a] += exp(-distance(p, origin[0] + a * cell, origin[1] + b * cell, origin[2] + c * cell) / k);
+          into[(c * ny + b) * nx + a] += exp(-distance(p, origin[0] + a * cell, origin[1] + b * cell, origin[2] + c * cell) / soft);
         }
         yield;
       }
     }
     for (let i = 0; i < size; i++) {
+      if (fine) sum[i] += fine[i] ** FINE;
       sum[i] = sum[i] > 1e-9 ? -k * log(sum[i]) : 1;
       if (i % 50000 === 0) yield;
     }
@@ -129,14 +136,22 @@ export function* sculpting({bones, parts, cell, blend, paint}) {
     }
   }
 
+  const sheet = [];
+  for (const s of sheets) {
+    const from = position.length / 3;
+    position.push(...s.position);
+    normal.push(...s.normal);
+    for (const i of s.index) index.push(from + i);
+    s.tags.forEach((tag, i) => { sheet[from + i] = {tag, bone: s.bone}; });
+  }
   const count = position.length / 3, names = bones.map(b => b.name), tint = new Float32Array(count * 3), fur = new Float32Array(count);
   const skinIndex = new Uint16Array(count * 4), skinWeight = new Float32Array(count * 4), colour = new T.Color();
   for (let i = 0; i < count; i++) {
     if (i % 100 === 0) yield;
     const p = position.slice(i * 3, i * 3 + 3), weight = new Float32Array(names.length);
-    let best = 1e9, tag, group;
-    const d = parts.map(q => { const v = q.cut ? 1 : distance(q, ...p); if (v < best) { best = v; tag = q.tag; group = q.group || 0; } return v; });
-    d.forEach((v, q) => { if ((parts[q].group || 0) === group || !(parts[q].group < 0) && !(group < 0)) weight[names.indexOf(parts[q].bone)] += exp(-(v - best) / (blend * .8)); });
+    let best = 1e9, tag = sheet[i]?.tag, group;
+    if (tag) weight[names.indexOf(sheet[i].bone)] = 1;
+    else parts.map(q => { const v = q.cut ? 1 : distance(q, ...p); if (v < best) { best = v; tag = q.tag; group = q.group || 0; } return v; }).forEach((v, q) => { if ((parts[q].group || 0) === group || !(parts[q].group < 0) && !(group < 0)) weight[names.indexOf(parts[q].bone)] += exp(-(v - best) / (blend * .8)); });
     const top = [...weight.keys()].sort((a, b) => weight[b] - weight[a]).slice(0, 4), total = top.reduce((s, b) => s + weight[b], 0);
     top.forEach((b, j) => { skinIndex[i * 4 + j] = b; skinWeight[i * 4 + j] = weight[b] / total; });
     const [hex, hair = 1] = paint(p, normal.slice(i * 3, i * 3 + 3), tag);
@@ -195,7 +210,9 @@ const skinFragment = `
       if (vFur < .02 || strand < shell * .92 || length(fract(q) - .5) > .8 * (1. - shell) + .12) discard;
     }
     vec3 n = normalize(vNormal), view = normalize(cameraPosition - vWorld);
-    vec3 base = vTint * (.72 + .5 * strand * step(.02, vFur) + (vFur < .02 ? .25 : 0.)) * mix(.55, 1.18, cloth > 0. ? .75 : shell);
+    // Short hair lies flat and even; long hair is ruffled.
+    float ruffle = smoothstep(.2, 1., vFur);
+    vec3 base = vTint * (.97 + (strand - .5) * mix(.14, .5, ruffle) * step(.02, vFur)) * mix(.55, 1.18, cloth > 0. ? .75 : shell);
     float bare = skin * (1. - step(.02, vFur));
     base = mix(base, vTint, bare);
     base *= 1. - .16 * cloth * texture2D(grain, vRest.xy * 5. + vRest.z * 3.).g;
@@ -217,24 +234,6 @@ const skinFragment = `
     #endif
     #include <colorspace_fragment>
   }`;
-// The body flattened onto the ground along the sunlight.
-const shadowVertex = `
-  #include <common>
-  #include <skinning_pars_vertex>
-  uniform vec3 sunDir, floorAt, floorUp;
-  void main(){
-    vec3 transformed = position;
-    #ifdef USE_INSTANCING
-      transformed = (instanceMatrix * vec4(position, 1.)).xyz;
-    #endif
-    #include <skinbase_vertex>
-    #include <skinning_vertex>
-    vec3 p = (modelMatrix * vec4(transformed, 1.)).xyz - floorAt;
-    p -= sunDir * max(dot(p, floorUp), 0.) / max(dot(sunDir, floorUp), .16);
-    p += floorAt + floorUp * .035 - cameraPosition;
-    gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.);
-  }`;
-
 export function embody({geometry, bones}, uniforms, {shells = 0, hair = .02, density = 260, cloth = 0, skin = 0, shadow = true} = {}) {
   const root = new T.Group(), joints = {}, list = bones.map(b => {
     const bone = new T.Bone(), parent = bones.find(q => q.name === b.parent);
@@ -245,7 +244,7 @@ export function embody({geometry, bones}, uniforms, {shells = 0, hair = .02, den
   });
   bones.forEach((b, i) => (b.parent ? joints[b.parent] : root).add(list[i]));
   root.updateMatrixWorld(true);
-  const skeleton = new T.Skeleton(list), own = {level: {value: -1e9}, lit: {value: 1}, wet: {value: 0}, floorAt: {value: new T.Vector3()}, floorUp: {value: new T.Vector3(0, 1, 0)}, dark: {value: .5}};
+  const skeleton = new T.Skeleton(list), own = {level: {value: -1e9}, lit: {value: 1}, wet: {value: 0}};
   const layer = material => {
     const m = new T.SkinnedMesh(geometry, material);
     m.frustumCulled = false;
@@ -258,29 +257,20 @@ export function embody({geometry, bones}, uniforms, {shells = 0, hair = .02, den
   const coats = [];
   for (let k = 0; k <= shells; k++) coats.push(coat(shells ? k / shells : 0));
   let sunk = null;
-  const darkness = () => new T.ShaderMaterial({vertexShader: shadowVertex, transparent: true, depthWrite: false, side: T.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30,
-      stencilWrite: true, stencilFunc: T.EqualStencilFunc, stencilRef: 0, stencilZPass: T.IncrementStencilOp,
-      fragmentShader: 'uniform float dark; void main(){ gl_FragColor = vec4(.01, .015, .03, dark); }', uniforms: {...uniforms, ...own}});
-  const cast = shadow ? layer(darkness()) : null;
-  if (cast) cast.renderOrder = 5;
+  if (shadow) layer(caster).layers.set(OTHERS);
   // What is below the surface of the water, drawn over it.
   function submerge(level) {
     own.level.value = level;
     if (level > 0) (sunk ??= coat(0, {defines: {SUNK: 1}, transparent: true})).renderOrder = 3;
     if (sunk) sunk.visible = level > 0;
   }
-  return {root, joints, own, submerge, darkness, darkens: () => Boolean(cast?.visible),
-    // light: 0 in shade, 1 in the sun; floor: {at, up}; fur is drawn only close by.
-    shade(light, floor, near, height = 0) {
+  return {root, joints, own, submerge,
+    // light: 0 in shade, 1 in the sun; fur is drawn only close by.
+    shade(light, near) {
       own.lit.value = light;
-      own.floorAt.value.copy(floor.at);
-      own.floorUp.value.copy(floor.up);
-      own.dark.value = .55 * light * max(0, 1 - height / 40);
-      if (cast) cast.visible = own.dark.value > .02 && uniforms.sunDir.value.y > .02;
       coats.forEach((m, k) => { m.visible = !k || near < 14 || near < 30 && k % 3 === 0; });
     },
-    dispose() { root.traverse(o => o.material?.dispose()); }
+    dispose() { root.traverse(o => { if (o.material !== caster) o.material?.dispose(); }); }
   };
 }
 

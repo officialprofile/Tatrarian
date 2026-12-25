@@ -103,7 +103,7 @@ const fragmentShader = `
       base *= mix(vec3(1.), exp(-depth * vec3(.75, .22, .2)) * (1. + 1.4 * smoothstep(1.2, 1.75, dance.x + dance.y) * exp(-depth * .5)), wet) * mix(1., .75, wet);
       nn = normalize(mix(nn, vec3(0., 1., 0.), wet * .6));
     }
-    float lit = sunlit(p) * smoothstep(-.02, .12, dot(n, sunDir));
+    float lit = sunlit(p) * uncovered(vRel) * smoothstep(-.02, .12, dot(n, sunDir));
     vec3 color = base * (sunColor * max(dot(nn, sunDir), 0.) * lit + ambient() * (.4 + .6 * nn.y) * (1. - .45 * under));
     // Close up the painted line narrows to a trodden path, with worn paint of its colour if that is to stay; far off it is the map colour.
     // Without the colours only the trodden path itself is left.

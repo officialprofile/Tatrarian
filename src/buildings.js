@@ -115,7 +115,7 @@ const fragment = `
       base = mix(base, mix(vec3(.03, .04, .05), skyColor * .35, .5), glass);
       glow = vec3(1.5, .78, .28) * glass * on * smoothstep(.35, .9, night);
     }
-    float lit = max(dot(n, sunDir), 0.) * vLit;
+    float lit = max(dot(n, sunDir), 0.) * vLit * uncovered(vRel);
     vec3 color = base * (sunColor * lit + ambient() * (.5 + .4 * n.y)) + glow;
     gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>

@@ -44,8 +44,37 @@ export const WATER = `
     float r = length(at);
     return at / max(r, .01) * sin((r - k * .45) * 55.) * smoothstep(.09, 0., abs(r - k * .45)) * (1. - k);
   }
+  // A tile of noise read from another place wherever key passes a whole number, so that it never repeats in rows.
+  vec2 leap(float k){ return fract(sin(vec2(k * 5.13 + .7, k * 2.71 + 3.1)) * 91.7); }
+  vec4 roam(sampler2D map, vec2 u, float key){
+    float k = floor(key); vec2 dx = dFdx(u), dy = dFdy(u);
+    return mix(textureGrad(map, u + leap(k), dx, dy), textureGrad(map, u + leap(k + 1.), dx, dy), smoothstep(.25, .75, key - k));
+  }
+  // Ice in winter: snow blown into drifts, and swept places where the dark ice shows with its cracks and bubbles.
+  vec3 iced(vec2 q, float depth, float d, float lit, vec3 view, vec3 seen){
+    vec2 u = mat2(.8, .6, -.6, .8) * q, w = mat2(.28, .96, -.96, .28) * q;            // u.x runs with the wind
+    vec4 a = roam(grain, w / 290., texture2D(grain, q / 910.).r * 7.);
+    vec4 b = roam(grain, (u + (a.br - .5) * 46.) / vec2(118., 61.), a.r * 9.), c = roam(grain, (u + (b.br - .5) * 9.) / vec2(31., 9.), b.r * 8.);
+    vec4 e = roam(grain, w / 4.3, c.r * 6.);
+    float bare = (a.r - .5) * 1.25 + (b.r - .5) * .95 + (c.r - .5) * .4 + (e.r - .5) * .12;
+    bare = smoothstep(.10, .19, bare) * smoothstep(.15, 1.1, depth);
+    vec2 rise = (roam(slopes, u / vec2(27., 7.), b.r * 8.).zw - .5) * vec2(.2, .8) + (roam(slopes, u / vec2(6.1, 2.3), c.r * 6.).zw - .5) * vec2(.12, .3) * exp(-d / 120.);
+    vec3 n = normalize(vec3(-dot(rise, vec2(.8, -.6)), 1., -dot(rise, vec2(.6, .8))));
+    vec3 snow = vec3(.55, .59, .66) * (.93 + .1 * b.b + .06 * e.b) * (sunColor * max(dot(n, sunDir), 0.) * lit + ambient() * (.98 + dot(rise, vec2(.5, .25))));
+    if (bare < .004) return snow;
+    // Long cracks where two noises are equal, and a finer net of them.
+    float near = exp(-d / 170.);
+    float x = roam(grain, w / 43., a.r * 7.).r - texture2D(grain, u / 37.).r, y = roam(grain, u / 15., b.r * 6.).r - texture2D(grain, w / 11.).r;
+    float cracks = max(smoothstep(.009, .001, abs(x)), smoothstep(.011, .002, abs(y)) * .5) * near;
+    float bubbles = smoothstep(.84, .95, roam(grain, w / 1.7, c.r * 7.).a) * smoothstep(.45, .7, c.b) * exp(-d / 14.);
+    vec3 ice = mix(vec3(.05, .105, .115), vec3(.012, .036, .05), smoothstep(.4, 5., depth)) * (.6 + .8 * b.b);
+    ice = mix(ice, vec3(.3, .4, .44), clamp(cracks * .75 + bubbles * .5 + smoothstep(.5, .8, c.b) * .12, 0., 1.));
+    ice *= sunColor * max(sunDir.y, 0.) * lit + ambient();
+    ice = mix(ice, seen, .03 + .72 * pow(1. - max(view.y, 0.), 4.));
+    return mix(snow, ice, bare);
+  }
   vec4 lake(vec3 p, float depth){
-    float d = distance(cameraPosition, p), lit = sunlit(p), ice = frozen();
+    float d = distance(cameraPosition, p), lit = sunlit(p) * uncovered(p - cameraPosition), ice = frozen();
     vec3 view = normalize(cameraPosition - p);
     vec2 q = p.xz, breeze = vec2(.8, .6) * time;
     vec4 broad = texture2D(grain, q / 260. + breeze * .004);
@@ -56,6 +85,7 @@ export const WATER = `
     if (rain > .01 && d < 60.) w += (drops(q * 1.6, time * 1.7) + drops(q * 2.3 + 7.3, time * 2.1)) * .5 * min(rain, 1.) * (1. - d / 60.);
     vec2 away = q - body.xz; float r = length(away);
     if (ripple > .01 && r < 14.) w += away / max(r, .05) * sin(r * 5.5 - time * 7.) * exp(-r * .38) * ripple * smoothstep(.1, .5, r) * .28;
+    w *= 1. - .97 * ice;
     vec3 n = normalize(vec3(-w.x, 1., -w.y));
     float cosine = max(dot(view, n), .02), fresnel = .02 + .98 * pow(1. - cosine, 5.);
     vec3 out_ = reflect(-view, n); out_.y = abs(out_.y) + .004;
@@ -71,10 +101,7 @@ export const WATER = `
     float lap = depth - .05 - .035 * sin(time * 1.1 + broad.b * 30.) , froth = texture2D(grain, q / 1.7 + breeze * .02).b;
     float foam = smoothstep(.07, .0, abs(lap)) * smoothstep(.45, .75, froth) * .5 * min(wind, 1.6);
     color = mix(color, vec3(.7) * (sunColor * .5 * lit + ambient()), foam); alpha = mix(alpha, 1., foam);
-    // Snow-covered ice in winter.
-    vec4 drift = texture2D(grain, q / 43.);
-    vec3 cover = mix(vec3(.16, .25, .3) * (.7 + .6 * texture2D(grain, q / 9.).g), vec3(.55, .59, .66), smoothstep(.3, .55, drift.r + drift.b * .2));
-    color = mix(color, cover * (sunColor * max(sunDir.y, 0.) * lit + ambient()), ice); alpha = mix(alpha, 1., ice);
+    if (ice > 0.) { color = mix(color, iced(q, depth, d, lit, view, seen), ice); alpha = mix(alpha, 1., ice); }
     alpha *= smoothstep(-.02, .06, depth);
     return vec4(color * smoothstep(-.02, .06, depth), alpha);
   }`;
@@ -167,12 +194,12 @@ const streamVertex = `${LIGHT} ${PROJECT} ${SLIDING}
     gl_Position = project(vWorld);
   }`;
 const streamFragment = `${LIGHT} ${AIR} ${WATER} ${SLIDING}
-  varying vec3 vWorld; varying vec4 vFlow; varying float vHalf;
+  varying vec3 vWorld, vRel; varying vec4 vFlow; varying float vHalf;
   #ifdef WAVES
     varying vec3 vUp; varying vec3 vRise;
   #endif
   void main(){
-    float d = distance(cameraPosition, vWorld), speed = vFlow.z, white = vFlow.w, lit = sunlit(vWorld), ice = frozen();
+    float d = distance(cameraPosition, vWorld), speed = vFlow.z, white = vFlow.w, lit = sunlit(vWorld) * uncovered(vRel), ice = frozen();
     vec2 st = vec2(vFlow.x * vHalf, vFlow.y);
     float run = 1. - ice;
     vec4 streaks = sliding(grain, st, speed * run, vec2(1.9, mix(3., 11., white)), 1.3), fine = sliding(grain, st, speed * 1.25 * run, vec2(.8, mix(1.1, 4.5, white)), .9);

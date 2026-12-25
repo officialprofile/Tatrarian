@@ -207,7 +207,7 @@ const fragment = `
     vec3 n = normalize(vNormal);
     // Petals are thin: light also comes through them.
     float facing = dot(n, sunDir) * sign(-dot(n, vRel));
-    vec3 color = vTint * (sunColor * (.32 + .5 * max(facing, 0.) + .3 * max(-facing, 0.)) * vLit + ambient());
+    vec3 color = vTint * (sunColor * (.32 + .5 * max(facing, 0.) + .3 * max(-facing, 0.)) * vLit * uncovered(vRel) + ambient());
     gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>
   }`;

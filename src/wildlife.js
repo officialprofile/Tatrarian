@@ -69,7 +69,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
   function add(kind, x, n, herd = {x, n}) {
     const s = SPECIES[kind], winged = s.soars || s.hops, body = winged ? bird(kind, uniforms, {shadow: s.hops}) : quadruped(kind, SPEC[kind], uniforms, SHELLS[kind]);
     const a = {kind, body, mesh: body.root, x, n, herd, heading: Math.random() * 7, age: 0, rest: Math.random() * 6, speed: 0, turn: 0, flight: null, hop: 1 + Math.random() * 3,
-      radius: 50 + Math.random() * 70, alt: 18 + Math.random() * 40, phase: Math.random() * 7, spot: {at: new T.Vector3(), up: new T.Vector3(0, 1, 0)}};
+      radius: 50 + Math.random() * 70, alt: 18 + Math.random() * 40, phase: Math.random() * 7};
     // No two animals of a herd are the same size.
     a.mesh.scale.setScalar(winged ? 1 : .86 + Math.random() * .2);
     scene.add(a.mesh);
@@ -111,7 +111,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
       // Leaning into the circle.
       m.rotation.set(0, Math.PI - a.phase - Math.PI / 2, .32, 'YXZ');
       a.body.update(dt, {bank: .32, rate: {eagle: .5, falcon: 1.1}[a.kind] || .75, glide: {eagle: .8, falcon: .3}[a.kind] || .1});
-      a.body.shade(terrain.light(x, n, m.position.y), a.spot, away, 99);
+      a.body.shade(terrain.light(x, n, m.position.y), away);
       return;
     }
     const [walk, run, shy] = PACE[a.kind], dx = a.x - camera.position.x, dn = a.n + camera.position.z, flee = !calm && Math.hypot(dx, dn) < shy;
@@ -147,9 +147,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
     m.position.set(a.x, flora.solid(a.x, a.n), -a.n);
     m.rotation.y = Math.PI - a.heading;
     a.body.update(dt, {speed: a.speed, turn: a.turn, height: (x, z) => flora.solid(x, -z), rests: ['fox', 'marmot', 'lynx'].includes(a.kind)});
-    a.spot.at.copy(m.position);
-    a.spot.up.set(terrain.height(a.x - 1, a.n) - terrain.height(a.x + 1, a.n), 2, terrain.height(a.x, a.n + 1) - terrain.height(a.x, a.n - 1)).normalize();
-    a.body.shade(terrain.light(a.x, a.n, m.position.y) * (terrain.canopy(a.x, a.n) > 5 ? .4 : 1), a.spot, away);
+    a.body.shade(terrain.light(a.x, a.n, m.position.y) * (terrain.canopy(a.x, a.n) > 5 ? .4 : 1), away);
   }
 
   // Small birds: hop and peck, fly up when you come close, settle on stones, houses' surroundings or treetops.
@@ -184,8 +182,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
       a.body.update(dt, {perch: 1});
     }
     m.rotation.set(0, Math.PI - a.heading, 0);
-    a.spot.at.set(a.x, flora.solid(a.x, a.n), -a.n);
-    a.body.shade(terrain.light(a.x, a.n, m.position.y), a.spot, away * 2, m.position.y - a.spot.at.y);
+    a.body.shade(terrain.light(a.x, a.n, m.position.y), away * 2);
   }
 
   return {
