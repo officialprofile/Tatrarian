@@ -31,13 +31,14 @@ export function createMarkers(scene, terrain, trails, street) {
   };
   const stone = make(new T.BoxGeometry(.28, .4, .2).translate(0, .2, 0), 0xf1efe8);
   const stripe = make(new T.BoxGeometry(.3, .11, .22).translate(0, .24, 0), 0xffffff);
-  const dummy = new T.Object3D(), colour = new T.Color(), last = {x: 1e9, n: 1e9};
+  const dummy = new T.Object3D(), colour = new T.Color(), last = {x: 1e9, n: 1e9, grown: -1};
 
   return function update(camera, visible) {
     stone.visible = stripe.visible = visible;
     const x = camera.position.x, n = -camera.position.z;
-    if (!visible || Math.hypot(x - last.x, n - last.n) < 40) return;
-    Object.assign(last, {x, n});
+    // Again when finer ground has arrived: they stand on it.
+    if (!visible || Math.hypot(x - last.x, n - last.n) < 40 && terrain.grown === last.grown) return;
+    Object.assign(last, {x, n, grown: terrain.grown});
     let count = 0;
     for (const p of points) {
       if (count === 900 || Math.abs(p.x - x) > 450 || Math.abs(p.n - n) > 450) continue;

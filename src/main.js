@@ -16,6 +16,7 @@ import {createWildlife, SPECIES} from './wildlife.js';
 import {lineDistance, sunDirection} from './geo.js';
 import {MONTHS} from './season.js';
 import {decode, distanceIndex} from './paths.js';
+import {createPace} from './pace.js';
 import {createStreams} from './water.js';
 import {createPaving} from './paving.js';
 import {createBuildings} from './buildings.js';
@@ -78,7 +79,7 @@ async function start() {
   const uniforms = Object.assign(sky.uniforms, shadingUniforms());
   const pave = createPaving(uniforms, paved, roads.areas.paved, rail);
   const terrain = await createTerrain(scene, uniforms, createLinePainter(trails, streams, roads));
-  const flora = createFlora(scene, terrain, uniforms, {trail, street, stream});
+  const flora = createFlora(scene, terrain, uniforms, {trail, street, stream}, {loose: loose.data, street: street.data, stream: stream.data});
   const running = createStreams(scene, terrain, uniforms, streams, flora.solid);
   const buildings = await createBuildings(scene, terrain, uniforms, trail);
   const bridges = createBridges(scene, terrain, uniforms, roads.bridges, stream), ride = createLifts(scene, terrain, uniforms, lifts), landmarks = createLandmarks(scene, terrain, uniforms, buildings, marks), {solid} = flora;
@@ -371,17 +372,9 @@ async function start() {
 
   // Slow machines get fewer pixels first, then shorter distances for plants and stones.
   // Loading and the first moments after a glide say nothing about the machine.
-  let reach = 1, frames = 0, spent = 0, missing = 1;
-  const keepUp = ms => {
-    if (document.hidden || ms > 2500 || missing || controls.state.travel || performance.now() < 12000) return;
-    spent += ms;
-    if (++frames < 90 && spent < 5000) return;
-    if (spent / frames > 27) {
-      if (ratio > 1) renderer.setPixelRatio(ratio = Math.max(1, ratio * .75));
-      else if (reach > .4) terrain.reach = reach *= .75;
-    }
-    frames = spent = 0;
-  };
+  let reach = 1, missing = 1;
+  const pace = createPace([{get: () => ratio, set: v => renderer.setPixelRatio(ratio = v), low: Math.min(1, ratio)}, {get: () => reach, set: v => { terrain.reach = reach = v; }, low: .32}]);
+  const keepUp = ms => { if (!document.hidden && ms <= 2500 && !missing && !controls.state.travel && performance.now() >= 12000) pace(ms); };
 
   const size = new T.Vector2();
   let shape, previous, slow = 1, env = {height: 1500, ridge: 0, above: 100, forest: false, stream: 999, fall: 999, lake: false};
@@ -420,7 +413,7 @@ async function start() {
     // More work per frame while the first view or the end of a glide is being filled in.
     const rush = now < 9000 || s.travel ? 3 : 1;
     terrain.update(points, s.body.y, 4 * rush);
-    missing = flora.update(points, eye, reach, 3.5 * rush);
+    missing = flora.update(points, eye, reach, 3.5 * rush, s.travel ? 0 : s.speed);
     buildings.update(points, eye, reach, 2);
     running(renderer.domElement.height, camera.fov, eye);
     bridges.update(eye);

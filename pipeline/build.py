@@ -4,14 +4,14 @@ import glob, gzip, json, math, os
 import numpy as np
 from scipy import ndimage
 from osgeo import gdal, ogr
-from config import RAW, OUT, CRS, CELL, CHUNK, W, H, X0, Y0, X1, Y1, NX, NY
+from config import RAW, OUT, CRS, CELL, CHUNK, COARSE, W, H, X0, Y0, X1, Y1, NX, NY
+import shape
 import geo, rivers
 import marks as marks_
 import ways as ways_
 
 gdal.UseExceptions()
 SEA = 500.0     # nothing in the box is lower; smaller values mean "no data"
-COARSE = 4      # the overview keeps every 4th sample (20 m)
 
 
 def warp(sources, src_srs):
@@ -26,7 +26,7 @@ def warp(sources, src_srs):
     return a.reshape(H, 2, W, 2).mean((1, 3))[::-1]    # row 0 = south
 
 
-def slovak():
+def slovak(warp=warp):
     ovr = os.path.join(RAW, 'sk', 'dmr5_jtsk03.tif.ovr')
     if not os.path.exists(ovr):
         return None
@@ -258,8 +258,10 @@ def pack_height(a):
     return gzip.compress((z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes(), 9, mtime=0)
 
 
-def write_tiles(height, cover):
-    """Each tile carries one extra sample on every side, so slopes match across tile edges."""
+def write_tiles(height, cover, bare, wide):
+    """Each tile carries one extra sample on every side, so slopes match across tile edges.
+
+    bare: the same grid before water and roads; wide: the overview fitted on its own."""
     os.makedirs(os.path.join(OUT, 'tiles'), exist_ok=True)
     pad_h = np.pad(height, ((1, 2), (1, 2)), mode='edge')
     pad_c = np.pad(cover, ((1, 2), (1, 2)), mode='edge')
@@ -274,7 +276,11 @@ def write_tiles(height, cover):
             s = np.s_[j * CHUNK:(j + 1) * CHUNK + 3, i * CHUNK:(i + 1) * CHUNK + 3]
             write(f'tiles/{i}_{j}.h.gz', pack_height(pad_h[s]))
             write(f'tiles/{i}_{j}.c.gz', pack_cover(pad_c[s]))
-    write('base.h.gz', pack_height(pad_h[1:-1:COARSE, 1:-1:COARSE]))
+    # In the overview summits and ridges keep their heights too, but shores stay as they are in the tiles.
+    dry = ndimage.minimum_filter((cover & 7) != 7, 2 * 8 + 1)[::COARSE, ::COARSE]
+    base = pad_h[1:-1:COARSE, 1:-1:COARSE].copy()
+    base[:-1, :-1] += np.where(dry, wide - bare[::COARSE, ::COARSE], 0)
+    write('base.h.gz', pack_height(base))
     write('base.c.gz', pack_cover(pad_c[1:-1:COARSE, 1:-1:COARSE]))
 
 
@@ -577,13 +583,19 @@ def ground(height):
 def main():
     os.makedirs(OUT, exist_ok=True)
     height, holes, report = terrain()
+    shape.model(slovak, height)
+    height, half, wide = shape.fitted()
+    bare = height.copy()
     cover = cover_grid() | canopy_grid() << 3
     roads, areas = ways_.roads(cover, inside)
     height, paved = ways_.shelves(height, roads)
     height, cover = waters(height, clearings(cover, sum(areas.values(), [])))
     banks = height.copy()                                # bridges end at the height of the road before the bed was cut
     water, height, bridges = streams(height, cover, roads, paved)
-    write_tiles(height, cover)
+    # What detail.py needs: the bare grids, and where people have built.
+    for name, a in (('bare', bare), ('half', half), ('built', paved | houses())):
+        np.save(os.path.join(RAW, name + '.npy'), a)
+    write_tiles(height, cover, bare, wide)
     dump('roads.json', ways_.packed(roads + bridges, areas, ground(banks), simplify, coded))
     lifts = ways_.lifts(ground(height), inside)
     dump('lifts.json', lifts)

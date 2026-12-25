@@ -4,7 +4,7 @@ import {bird} from './bird.js';
 import {hiker} from './hiker.js';
 import {YOU, OTHERS} from './shadows.js';
 import {INSIDE} from './caves.js';
-import {BUILT} from './terrain.js';
+import {BUILT} from './ground.js';
 
 const {sin, cos, PI, max, min, abs, hypot, atan2, exp} = Math, {clamp, lerp, smoothstep} = T.MathUtils;
 const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [-1, 0], [1, 0]];
@@ -560,8 +560,9 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
   // Where detail is needed: here, a moment ahead, and at the end of a glide.
   function focus() {
     const p = state.body, v = state.velocity, list = [{x: p.x, n: -p.z}];
-    if (state.travel) list.push({x: state.travel.to.x, n: -state.travel.to.z});
-    else if (state.speed > 20) list.push({x: p.x + v.x * 2.5, n: -(p.z + v.z * 2.5)});
+    // The end of a glide comes first: what is passed on the way is gone before it could grow.
+    if (state.travel) { list[0].late = true; list.unshift({x: state.travel.to.x, n: -state.travel.to.z}); }
+    else if (state.speed > 20) list.push({x: p.x + v.x * 2.5, n: -(p.z + v.z * 2.5), ahead: true});
     return list;
   }
 

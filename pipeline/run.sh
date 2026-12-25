@@ -11,5 +11,6 @@ $PY fetch_canopy.py
 $PY build.py
 $PY lakes.py
 $PY caves.py
+$PY detail.py
 $PY fetch_wiki.py
 cd .. && npm test

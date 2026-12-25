@@ -1,7 +1,7 @@
 // Mountain huts, shelters and houses from OpenStreetMap plans, with gabled roofs.
 import * as T from 'three';
 import {createPatches, material} from './patches.js';
-import {bytes} from './terrain.js';
+import {bytes} from './detail.js';
 
 // Each vertex: place = (across, level, along) on the unit house, kind = part and wall axis.
 // Parts: 0 wall, 1 roof, 2 chimney, 3 dormer wall, 4 dormer roof.
@@ -147,6 +147,15 @@ export async function createBuildings(scene, terrain, uniforms, road, base = 'da
     if (!lists.has(key)) lists.set(key, []);
     lists.get(key).push(k);
   }
+  // The same houses by squares of 40 m, each in every square it reaches with a gap of up to 14 m.
+  const CELL = 40, cells = new Map(), cell = (i, j) => i * 4096 + j;
+  for (let k = 0; k < count; k++) {
+    const x = col(0, k) / 10, n = col(1, k) / 10, r = Math.hypot(col(2, k), col(3, k)) / 20 + 20;
+    for (let i = Math.floor((x - r) / CELL); i <= (x + r) / CELL; i++) for (let j = Math.floor((n - r) / CELL); j <= (n + r) / CELL; j++) {
+      const list = cells.get(cell(i, j));
+      if (list) list.push(k); else cells.set(cell(i, j), [k]);
+    }
+  }
   const shared = {...uniforms, reach: {value: 1}}, doors = new Map();
   // How house k stands on its ground.
   function plan(k) {
@@ -201,7 +210,7 @@ export async function createBuildings(scene, terrain, uniforms, road, base = 'da
       return {slot, look, more, door, count: list.length};
     }});
   function within(x, n, gap) {
-    for (const k of lists.get(`${Math.floor(x / size)}_${Math.floor(n / size)}`) || []) {
+    for (const k of cells.get(cell(Math.floor(x / CELL), Math.floor(n / CELL))) || []) {
       const dx = x - col(0, k) / 10, dn = n - col(1, k) / 10, w = col(2, k) / 20 + gap, l = col(3, k) / 20 + gap;
       if (Math.abs(dx) > w + l || Math.abs(dn) > w + l) continue;
       const c = Math.cos(col(4, k) / 1000), s = Math.sin(col(4, k) / 1000), u = dx * c + dn * s, v = dn * c - dx * s;

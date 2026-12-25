@@ -1,27 +1,20 @@
 // Streams the terrain: a 20 m overview everywhere, 5 m tiles near the camera.
 import * as T from 'three';
-import {bilinear, unpackHeight} from './geo.js';
+import {unpackHeight} from './geo.js';
+import {BUILT, createGround} from './ground.js';
+import {bytes, joined} from './detail.js';
 import {LIGHT, AIR, ROCK, PROJECT} from './shading.js';
 import {PAVING} from './paving.js';
 import {WATER, lakeGeometry, lakeMaterial} from './water.js';
-
-export async function bytes(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const raw = await res.arrayBuffer(), head = new Uint8Array(raw, 0, 2);
-  // Some servers already undo the gzip; the magic number tells.
-  if (head[0] !== 0x1f || head[1] !== 0x8b) return raw;
-  return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
 
 // Land cover (see pipeline/build.py): colour and how much bare stone shows, 0-1.
 const COVER = [null, [.05, .085, .035, 0], [.085, .13, .045, 0], [.098, .152, .046, 0], [.12, .135, .07, .6],
   [.12, .13, .07, 1], [.105, .145, .05, 0], [.13, .13, .09, .45]], YARD = [.17, .165, .13, 0];
 const byHeight = e => e < 950 ? COVER[3] : e < 1500 ? COVER[1] : e < 1800 ? COVER[2] : e < 2250 ? COVER[3] : COVER[5];
-// Under and around houses and on paved areas (see clearings() in pipeline/build.py).
-export const BUILT = 6 | 1 << 3;
 const FAR = [[700, 1], [1900, 2], [5200, 4], [13000, 8], [Infinity, 16]];   // [distance, mesh step in cells]
 const DETAIL = 5200, FORGET = 9000, DEEPEST = 82;
+// Tiles with rock have a 2.5 m grid as well (see detail.js): within ROCKY metres it is loaded, and drawn in blocks, those within CLOSE metres in full.
+const ROCKY = 1900, CLOSE = 600, BLOCKS = 4;
 const DEPTH = Float32Array.from({length: 32}, (_, code) => .12 * code ** 1.35);   // as in pipeline/build.py
 
 const vertexShader = `
@@ -218,55 +211,19 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
   const size = chunk * cell, width = nx * size, depth = ny * size, side = chunk + 3;
   const bw = nx * chunk / coarse + 1, bh = ny * chunk / coarse + 1;
   const [bHeight, bCover, beds, lakeList] = await Promise.all([bytes(base + 'base.h.gz'), bytes(base + 'base.c.gz'), bytes(base + 'lakes.gz'), fetch(base + 'lakes.json').then(r => r.json())]);
-  // Mountain lakes with the depth of every cell, sorted by the chunks they lie in.
-  const basins = new Map();
+  // Mountain lakes with the depth of every cell.
   let at = 0;
   for (const l of lakeList) {
     const n = l.w * l.h * 2;
     l.bed = unpackHeight(beds.slice(at, at += n), l.w);
-    for (let j = Math.floor((l.j - 2) / chunk); j <= (l.j + l.h + 2) / chunk; j++) for (let i = Math.floor((l.i - 2) / chunk); i <= (l.i + l.w + 2) / chunk; i++) {
-      const key = j * nx + i;
-      if (!basins.has(key)) basins.set(key, []);
-      basins.get(key).push(l);
-    }
-  }
-  const bedAt = (l, i, j) => i >= l.i && i < l.i + l.w && j >= l.j && j < l.j + l.h ? l.bed[(j - l.j) * l.w + i - l.i] : 0;
-  function basin(i, j, list = basins.get(Math.floor(j / chunk) * nx + Math.floor(i / chunk))) {
-    if (list) for (const l of list) { const d = bedAt(l, i, j); if (d) return d; }
-    return 0;
   }
   const overview = {height: unpackHeight(bHeight, bw), cover: new Uint8Array(bCover), w: bw, h: bh};
+  const land = createGround(meta, overview, lakeList), {tiles, height, level, ground, basin} = land, loading = new Set();
   overview.level = flood(overview.height, overview.cover, bw, k => basin(k % bw * coarse, (k / bw | 0) * coarse));
-  const tiles = new Array(nx * ny).fill(null), loading = new Set();
   let far = 1;
 
-  const tileAt = (x, n) => tiles[Math.floor(n / size) * nx + Math.floor(x / size)];
-  function height(x, n) {
-    const t = x >= 0 && x < width ? tileAt(x, n) : null;
-    if (t) return onMesh(t.height, (x - t.x) / cell + 1, (n - t.n) / cell + 1);
-    return bilinear(overview.height, bw, bh, x / cell / coarse, n / cell / coarse);
-  }
-  // Exactly the triangles that are drawn: see index() for the alternating diagonals.
-  function onMesh(grid, gx, gn) {
-    const i = Math.min(side - 2, Math.floor(gx)), j = Math.min(side - 2, Math.floor(gn)), u = gx - i, v = gn - j, k = j * side + i;
-    const a = grid[k], b = grid[k + 1], c = grid[k + side], d = grid[k + side + 1];
-    if ((i + j) & 1) return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
-    return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
-  }
-  // Level of the full lake at (x, n), also under its bank; -Infinity where there is none.
-  function level(x, n) {
-    const t = x >= 0 && x < width ? tileAt(x, n) : null;
-    const y = t ? t.level && onMesh(t.level, (x - t.x) / cell + 1, (n - t.n) / cell + 1) : overview.level && bilinear(overview.level, bw, bh, x / cell / coarse, n / cell / coarse);
-    return y > 0 ? y : -Infinity;
-  }
   // What it is now: the lakes can be drained.
   const {gone} = uniforms, dry = DEEPEST + 8, water = (x, n) => gone.value.x < dry ? level(x, n) - gone.value.x : -Infinity;
-  function ground(x, n) {
-    const t = x >= 0 && x < width ? tileAt(x, n) : null;
-    if (t) return t.cover[Math.round((n - t.n) / cell + 1) * side + Math.round((x - t.x) / cell + 1)];
-    const q = coarse * cell, i = Math.max(0, Math.min(bw - 1, Math.round(x / q))), j = Math.max(0, Math.min(bh - 1, Math.round(n / q)));
-    return overview.cover[j * bw + i];
-  }
 
   // ---- meshes ----
   const indices = new Map();
@@ -285,31 +242,49 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
     return indices.get(n);
   }
 
-  function geometry(c, step) {
-    const n = chunk / step, s = n + 3, spacing = step * cell, position = new Float32Array(s * s * 3);
-    const tile = tiles[c.j * nx + c.i], q = step / coarse;
+  // Every cell with the diagonal that suits it (see joined() in detail.js).
+  function suited(position, s) {
+    const a = new Uint16Array((s - 1) ** 2 * 6), h = k => position[k * 3 + 1];
+    for (let r = 0, t = 0; r < s - 1; r++) for (let c = 0; c < s - 1; c++, t += 6) {
+      const k = r * s + c, along = joined(h(k), h(k + 1), h(k + s), h(k + s + 1));
+      a[t] = k; a[t + 1] = k + 1; a[t + 2] = along ? k + s + 1 : k + s;
+      a[t + 3] = along ? k : k + 1; a[t + 4] = k + s + 1; a[t + 5] = k + s;
+    }
+    return new T.BufferAttribute(a, 1);
+  }
+
+  // n x n cells from (x, n0); at(u, v): the height of a node.
+  function geometry(x, n0, n, spacing, skirt, at, rock) {
+    const s = n + 3, position = new Float32Array(s * s * 3);
     let lo = Infinity, hi = -Infinity;
     for (let r = 0, k = 0; r < s; r++) {
       const v = Math.max(0, Math.min(n, r - 1));
       for (let i = 0; i < s; i++, k += 3) {
         // The outer ring hangs under the edge and hides cracks between levels.
-        const u = Math.max(0, Math.min(n, i - 1)), skirt = i === 0 || r === 0 || i === s - 1 || r === s - 1;
-        const h = tile ? tile.height[(v * step + 1) * side + u * step + 1]
-          : q >= 1 ? overview.height[(c.j * chunk / coarse + v * q) * bw + c.i * chunk / coarse + u * q]
-            : height(c.x + u * spacing, c.n + v * spacing);
+        const u = Math.max(0, Math.min(n, i - 1)), h = at(u, v);
         lo = Math.min(lo, h);
         hi = Math.max(hi, h);
-        position[k] = c.x + u * spacing;
-        position[k + 1] = h - (skirt ? spacing : 0);
-        position[k + 2] = -(c.n + v * spacing);
+        position[k] = x + u * spacing;
+        position[k + 1] = h - (i === 0 || r === 0 || i === s - 1 || r === s - 1 ? skirt : 0);
+        position[k + 2] = -(n0 + v * spacing);
       }
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(position, 3));
-    g.setIndex(index(n));
-    g.boundingSphere = new T.Sphere(new T.Vector3(c.x + size / 2, (lo + hi) / 2, -(c.n + size / 2)),
-      Math.hypot(size / 2, size / 2, (hi - lo) / 2 + spacing));
+    g.setIndex(rock ? suited(position, s) : index(n));
+    const half = n * spacing / 2;
+    g.boundingSphere = new T.Sphere(new T.Vector3(x + half, (lo + hi) / 2, -(n0 + half)), Math.hypot(half, half, (hi - lo) / 2 + skirt));
     return g;
+  }
+  function sheet(c, step) {
+    const tile = tiles[c.j * nx + c.i], q = step / coarse, spacing = step * cell;
+    // The overview is made to be drawn at 20 m; every fourth node of a tile is not.
+    return geometry(c.x, c.n, chunk / step, spacing, spacing, q >= 1 ? (u, v) => overview.height[(c.j * chunk / coarse + v * q) * bw + c.i * chunk / coarse + u * q]
+      : tile ? (u, v) => tile.height[(v * step + 1) * side + u * step + 1] : (u, v) => height(c.x + u * spacing, c.n + v * spacing));
+  }
+  function block(b, tile, rock) {
+    const k = rock ? 2 : 1, grid = rock ? tile.fine : tile.height, w = k * chunk + 3, n = k * chunk / BLOCKS;
+    return geometry(b.x, b.n, n, cell / k, 6, (u, v) => grid[(b.v * n + v + 1) * w + b.u * n + u + 1], rock);
   }
 
   const whole = {...surface(overview.height, overview.cover, overview.level, bw, 0, bw, bh, coarse * cell), ...painter(0, 0, width, depth, 4096)};
@@ -329,7 +304,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
   const chunks = [];
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
-      const c = {i, j, x: i * size, n: j * size, step: 0, pixels: 0, own: null, painted: null, lake: null};
+      const c = {i, j, x: i * size, n: j * size, step: 0, pixels: 0, look: 0, own: null, painted: null, lake: null, blocks: null};
       // The overview textures seen through this chunk's window.
       const scale = [size / (bw * coarse * cell), size / (bh * coarse * cell)];
       c.frame = new T.Vector4(...scale, (c.x / coarse / cell + .5) / bw, (c.n / coarse / cell + .5) / bh);
@@ -345,6 +320,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
       chunks.push(c);
     }
   }
+  const rocky = new Set(meta.detail), asked = new Set();
   const near = new T.Vector4(chunk / side, chunk / side, 1.5 / side, 1.5 / side), full = new T.Vector4(1, 1, 0, 0);
 
   async function load(c) {
@@ -352,10 +328,11 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
     try {
       const name = `${base}tiles/${c.i}_${c.j}`;
       const [h, cov] = await Promise.all([bytes(name + '.h.gz'), bytes(name + '.c.gz')]);
-      const t = {x: c.x, n: c.n, height: unpackHeight(h, side), cover: new Uint8Array(cov)};
-      const list = basins.get(c.j * nx + c.i);
+      const t = {x: c.x, n: c.n, height: unpackHeight(h, side), cover: new Uint8Array(cov), rocky: rocky.has(c.j * nx + c.i), fine: null};
+      const list = land.basins(c.i, c.j);
       t.level = flood(t.height, t.cover, side, k => list ? basin(c.i * chunk + k % side - 1, c.j * chunk + (k / side | 0) - 1, list) : 0);
-      tiles[c.j * nx + c.i] = t;
+      land.add(c.i, c.j, t);
+      api.arrived?.(c.i, c.j, t);
       const surface_ = t.level && lakeGeometry(t, chunk, cell);
       if (surface_) {
         c.lake = new T.Mesh(surface_, lakes);
@@ -364,21 +341,51 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
         scene.add(c.lake);
       }
       c.fresh = true;
-      api.grown++;
+      api.grown = land.grown;
     } finally {
       loading.delete(c);
     }
   }
 
-  // Swap between the chunk's own textures and the shared overview.
-  function dress(c, on) {
+  // look: 0 the shared overview, 1 the chunk's own textures, 2 with the relief of its 2.5 m grid.
+  function dress(c, look) {
     const u = c.mesh.material.uniforms, t = tiles[c.j * nx + c.i];
-    c.own?.relief.dispose();
-    c.own?.ground.dispose();
-    c.own = on ? surface(t.height, t.cover, t.level, side, 0, side, side, cell) : null;
+    if (look < 2 || !c.own) {
+      c.own?.relief.dispose();
+      c.own?.ground.dispose();
+      c.own = look ? surface(t.height, t.cover, t.level, side, 0, side, side, cell) : null;
+    }
+    if (look === 2) {
+      c.own.relief.dispose();
+      c.own.relief = dataTexture(t.relief, 2 * side, 2 * side);
+    }
     u.relief.value = (c.own || whole).relief;
     u.ground.value = (c.own || whole).ground;
-    u.frame.value = on ? near : c.frame;
+    u.frame.value = look ? near : c.frame;
+    c.look = look;
+  }
+  // Draw a chunk in blocks; false if time ran out, then the old picture stays until all of them are there.
+  function split(c, tile, away, until) {
+    c.blocks ||= Array.from({length: BLOCKS ** 2}, (_, k) => ({u: k % BLOCKS, v: k / BLOCKS | 0, x: c.x + k % BLOCKS * size / BLOCKS, n: c.n + (k / BLOCKS | 0) * size / BLOCKS}));
+    for (const b of c.blocks) {
+      const rock = away(b.x, b.n, size / BLOCKS) < CLOSE;
+      if (b.rock === rock) continue;
+      if (performance.now() > until) return false;
+      b.mesh?.geometry.dispose();
+      if (!b.mesh) {
+        b.mesh = new T.Mesh(undefined, c.mesh.material);
+        b.mesh.visible = b.mesh.matrixAutoUpdate = false;
+        scene.add(b.mesh);
+      }
+      b.mesh.geometry = block(b, tile, b.rock = rock);
+    }
+    if (c.mesh.visible) for (const b of c.blocks) b.mesh.visible = true;
+    c.mesh.visible = false;
+    return true;
+  }
+  function join(c) {
+    for (const {mesh} of c.blocks) if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
+    c.blocks = null;
   }
   function paint(c, pixels) {
     const u = c.mesh.material.uniforms;
@@ -396,33 +403,38 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
   let busy = true;
   function update(points, altitude, budget) {
     const until = performance.now() + budget;
-    for (const c of chunks) {
-      c.d = Infinity;
-      for (const p of points) {
-        const dx = Math.max(c.x - p.x, 0, p.x - c.x - size), dn = Math.max(c.n - p.n, 0, p.n - c.n - size);
-        c.d = Math.min(c.d, Math.hypot(dx, dn, Math.max(0, altitude - 2600) * .6));
-      }
-      c.d /= far;
-    }
+    const away = (x, n, s) => Math.min(...points.map(p => Math.hypot(Math.max(x - p.x, 0, p.x - x - s), Math.max(n - p.n, 0, p.n - n - s), Math.max(0, altitude - 2600) * .6))) / far;
+    for (const c of chunks) c.d = away(c.x, c.n, size);
     chunks.sort((a, b) => a.d - b.d);
     busy = false;
     for (const c of chunks) {
       const has = tiles[c.j * nx + c.i];
       if (c.lake) c.lake.visible = c.d < 1800 && gone.value.x < dry;
-      if (!has && c.d < DETAIL && !loading.has(c) && loading.size < 10) load(c).catch(console.error);
+      if (!has && c.d < DETAIL && !loading.has(c) && loading.size < 10 && !(c.rest > performance.now())) load(c).catch(error => { c.rest = performance.now() + 5000; console.error(error); });
       if (has && c.d > FORGET && !c.step) continue;
-      const step = FAR.find(([d]) => c.d < d)[1], pixels = c.d < 160 ? 2048 : c.d < 700 ? 1024 : c.d < 1900 ? 512 : 0;
-      const dressed = Boolean(has) && c.d < (c.own ? FORGET : DETAIL);
-      if (step === c.step && !c.fresh && pixels === c.pixels && dressed === Boolean(c.own)) continue;
-      if (performance.now() > until) { busy = true; break; }
-      if (step !== c.step || c.fresh) {
-        c.mesh.geometry.dispose();
-        c.mesh.geometry = geometry(c, step);
-        c.mesh.visible = true;
-        c.step = step;
-        c.fresh = false;
+      if (has?.rocky && !has.fine && c.look && c.d * far < ROCKY && !asked.has(c) && !(c.rest > performance.now())) {
+        asked.add(c);
+        api.sharpen(c.i, c.j, new URL(`${base}tiles/${c.i}_${c.j}.f.gz`, document.baseURI).href, c.own.relief.image.data);
       }
-      if (dressed !== Boolean(c.own)) dress(c, dressed);
+      if (has?.fine && c.d * far > ROCKY * 2) {
+        has.relief = null;
+        land.sharpen(c.i, c.j, null);
+        api.sharpen(c.i, c.j);
+      }
+      const step = FAR.find(([d]) => c.d < d)[1], pixels = c.d < 160 ? 2048 : c.d < 700 ? 1024 : c.d < 1900 ? 512 : 0;
+      const look = has && c.d < (c.own ? FORGET : DETAIL) ? has.fine ? 2 : 1 : 0, rock = step === 1 && look === 2;
+      if (rock && !split(c, has, away, until)) { busy = true; break; }
+      if (step === c.step && !c.fresh && pixels === c.pixels && look === c.look && !(c.blocks && !rock)) continue;
+      if (performance.now() > until) { busy = true; break; }
+      if (!rock && (step !== c.step || c.fresh || c.blocks)) {
+        c.mesh.geometry.dispose();
+        c.mesh.geometry = sheet(c, step);
+        c.mesh.visible = true;
+        if (c.blocks) join(c);
+      }
+      c.step = step;
+      c.fresh = false;
+      if (look !== c.look) dress(c, look);
       if (pixels !== c.pixels) paint(c, pixels);
     }
   }
@@ -456,15 +468,19 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
     shade.needsUpdate = true;
   }
 
-  const api = {deck: () => -Infinity,
+  // arrived(i, j, tile): called for every tile that has been loaded; sharpen(i, j, url, relief): asks for its 2.5 m grid, without url forgets it.
+  const api = {deck: () => -Infinity, arrived: null, sharpen: null,
+    sharpened({i, j, fine, relief}) {
+      const c = chunks.find(c => c.i === i && c.j === j);
+      asked.delete(c);
+      if (!fine) { c.rest = performance.now() + 5000; return; }
+      tiles[j * nx + i].relief = relief;
+      land.sharpen(i, j, fine);
+      api.grown = land.grown;
+    },
     // Chunks with mouths of caves in them ([x, n], ...) are drawn with holes; the others need not pay for that.
     hollow(places) { for (const c of chunks) if (places.some(([x, n]) => x > c.x - 6 && x < c.x + size + 6 && n > c.n - 6 && n < c.n + size + 6)) c.mesh.material.defines = {HOLLOW: 1}; },
-    grown: 0, meta, width, depth, size, height, level, water, dry, overview, update, castShadows, chunks,
-    // The mountain lake at (x, n), as in lakes.json.
-    lake(x, n) {
-      const i = Math.round(x / cell), j = Math.round(n / cell);
-      return basins.get(Math.floor(j / chunk) * nx + Math.floor(i / chunk))?.find(l => bedAt(l, i, j) || bedAt(l, i + 1, j) || bedAt(l, i - 1, j) || bedAt(l, i, j + 1) || bedAt(l, i, j - 1));
-    },
+    grown: 0, meta, width, depth, size, height, level, water, lakes: lakeList, lake: land.lake, dry, overview, update, castShadows, chunks,
     // Seen from inside a lake its surface hides all that is above.
     set sunk(on) { lakes.depthWrite = on; },
     // The highest of ground and water.
@@ -473,8 +489,8 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
     // 0 in the shadow of a mountain, 1 in the sun, at height y.
     light: (x, n, y) => 1 - T.MathUtils.smoothstep(edge[Math.min(sh - 1, Math.round(n / spacing)) * sw + Math.min(sw - 1, Math.round(x / spacing))] - y, 1, 22),
     canopy: (x, n) => (ground(x, n) & 7) === 7 ? 0 : (ground(x, n) >> 3) * 2,
-    ground, fine: (i, j) => Boolean(tiles[j * nx + i]),
+    ground, fine: land.fine, detail: land.detail,
     set reach(v) { far = v; },
-    ready: () => !busy && !loading.size && chunks.every(c => c.step)};
+    ready: () => !busy && !loading.size && !asked.size && chunks.every(c => c.step)};
   return api;
 }

@@ -12,25 +12,41 @@ export function decode(steps) {
 // lines: [{p: points, w: [width at the start, at the end]}]. The answer is the distance to
 // the edge of the nearest line, or FAR when it is more than about 12 m away.
 export const FAR = 99;
+const CELL = 32, REACH = 12;
 export function distanceIndex(lines, width) {
-  const CELL = 32, REACH = 12, across = Math.ceil(width / CELL) + 1, buckets = new Map(), seg = [];
+  const across = Math.ceil(width / CELL) + 1, count = lines.reduce((v, l) => v + l.p.length - 1, 0), seg = new Float64Array(count * 5), cells = [];
+  let id = 0, most = 0;
   for (const {p, w} of lines) {
-    for (let i = 1; i < p.length; i++) {
-      const [ax, an] = p[i - 1], [bx, bn] = p[i], half = (w[0] + (w[1] - w[0]) * i / p.length) / 2, r = REACH + half, id = seg.length;
-      seg.push(ax, an, bx, bn, half);
-      for (let j = Math.floor((Math.min(an, bn) - r) / CELL); j <= (Math.max(an, bn) + r) / CELL; j++) {
-        for (let k = Math.floor((Math.min(ax, bx) - r) / CELL); k <= (Math.max(ax, bx) + r) / CELL; k++) {
-          const key = j * across + k, list = buckets.get(key);
-          if (list) list.push(id); else buckets.set(key, [id]);
+    for (let i = 1; i < p.length; i++, id++) {
+      const [ax, an] = p[i - 1], [bx, bn] = p[i], half = (w[0] + (w[1] - w[0]) * i / p.length) / 2, r = REACH + half;
+      seg.set([ax, an, bx, bn, half], id * 5);
+      for (let j = Math.max(0, Math.floor((Math.min(an, bn) - r) / CELL)); j <= (Math.max(an, bn) + r) / CELL; j++) {
+        for (let k = Math.max(0, Math.floor((Math.min(ax, bx) - r) / CELL)); k <= Math.min(across - 1, (Math.max(ax, bx) + r) / CELL); k++) {
+          cells.push(j * across + k, id);
+          most = Math.max(most, j * across + k);
         }
       }
     }
   }
-  return (x, n) => {
+  // The segments of cell c are list[start[c]] to list[start[c + 1] - 1].
+  const start = new Uint32Array(most + 3), list = new Uint32Array(cells.length / 2);
+  for (let k = 0; k < cells.length; k += 2) start[cells[k] + 2]++;
+  for (let c = 2; c < start.length; c++) start[c] += start[c - 1];
+  for (let k = 0; k < cells.length; k += 2) list[start[cells[k] + 1]++] = cells[k + 1];
+  return distances({across, seg, start, list});
+}
+
+// The answers from the packed index, which can be sent to a worker as it is (data).
+export function distances(data) {
+  const {across, seg, start, list} = data;
+  return Object.assign((x, n) => {
+    const i = Math.floor(x / CELL), c = Math.floor(n / CELL) * across + i;
     let best = FAR;
-    for (const i of buckets.get(Math.floor(n / CELL) * across + Math.floor(x / CELL)) || []) {
-      best = Math.min(best, segmentDistance(x, n, seg[i], seg[i + 1], seg[i + 2], seg[i + 3]) - seg[i + 4]);
+    if (i < 0 || i >= across || !(c >= 0 && c < start.length - 2)) return best;
+    for (let k = start[c]; k < start[c + 1]; k++) {
+      const s = list[k] * 5;
+      best = Math.min(best, segmentDistance(x, n, seg[s], seg[s + 1], seg[s + 2], seg[s + 3]) - seg[s + 4]);
     }
     return best;
-  };
+  }, {data});
 }

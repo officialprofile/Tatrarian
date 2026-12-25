@@ -42,7 +42,7 @@ Miesiąc decyduje, czy opady to deszcz, czy śnieg. Zmienia też wysokość śni
 
 ## Dane
 
-- Teren: GUGiK, numeryczny model terenu; ÚGKK SR, DMR 5.0 (CC BY 4.0), przeliczone na siatkę 5 m
+- Teren: GUGiK, numeryczny model terenu; ÚGKK SR, DMR 5.0 (CC BY 4.0), przeliczone na siatkę 5 m, w skalistych partiach 2,5 m
 - Wysokość drzew: High Resolution Canopy Height Maps, Meta i World Resources Institute (CC BY 4.0)
 - Nazwy, szlaki, drogi, koleje linowe, wody, pokrycie, budynki: © autorzy OpenStreetMap (ODbL)
 - Opisy miejsc, głębokości stawów, wymiary jaskiń: Wikipedia (CC BY-SA 4.0)

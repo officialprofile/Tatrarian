@@ -1,6 +1,6 @@
 // Flowers of the Tatras: every species in its own months, height and kind of ground.
 import * as T from 'three';
-import {createPatches, material, noise, random} from './patches.js';
+import {createPatches, material, random} from './patches.js';
 
 const {sin, cos, PI, hypot} = Math, TAU = PI * 2;
 
@@ -212,46 +212,20 @@ const fragment = `
     #include <colorspace_fragment>
   }`;
 
-export function createFlowers(scene, terrain, shared, {trail, stream}, onStone) {
-  const {height, ground, level: water} = terrain, layers = new Map();
+// growth: createGrowth() in growth.js, which knows where they grow.
+export function createFlowers(scene, terrain, shared, growth, nursery) {
+  const layers = new Map(), {size} = growth.patches[Object.keys(FLOWERS)[0]];
 
-  function habitat(x, n) {
-    const g = ground(x, n), cls = g & 7, tall = (g >> 3) * 2;
-    return {height: height(x, n), grass: (cls === 3 || cls === 0) && tall < 3, wood: cls === 1 || tall >= 3, open: tall < 9, stony: cls === 5 || cls === 4, wet: stream(x, n) < 14};
-  }
-  // One plant of a kind, or nothing, in cell (I, J) of its lattice.
-  function grow(s, salt, I, J) {
-    const a = random(I + salt, J - 3), b = random(J + salt * 7, I + 5), x = (I + a) * s.gap, n = (J + b) * s.gap, [size, share] = s.drift;
-    // Drifts with loose edges.
-    const thick = noise(x + salt * 311, n, size) * .75 + noise(x, n + salt * 97, size / 4) * .25;
-    if (random(I * 3 + salt, J) > T.MathUtils.smoothstep(thick, 1 - share - .12, 1 - share + .16)) return null;
-    const e = habitat(x, n);
-    if (e.height > shared.snowLine.value || !s.at(e) || trail(x, n) < .15 || stream(x, n) < .25 || water(x, n) > e.height || onStone(x, n, .1)) return null;
-    return {x, n, y: e.height, size: .85 + .4 * random(I, J + salt), turn: a * TAU, seed: b};
-  }
-
-  function layer(kind, s, salt) {
-    const near = new Shape(), far = new Shape();
+  function layer(name) {
+    const s = FLOWERS[name], near = new Shape(), far = new Shape();
     s.draw(near);
     const shape = near.done();
     shape.computeBoundingBox();
     // From a distance only specks of colour.
     const top = shape.boundingBox.max.y, wide = Math.max(.05, Math.min(.12, shape.boundingBox.max.x * .55));
     for (let i = 0; i < 3; i++) far.ring([sin(i * 2.1) * wide * .8, top * (.72 + .1 * i), cos(i * 2.1) * wide * .8], 3, wide * .5, wide * .5, .5, s.spot, s.spot, {turn: i});
-    const size = 32, cells = Math.round(size / s.gap), gap = size / cells, kindOf = {...s, gap};
     const level = (geometry, range, soft) => ({geometry, from: range[0], to: range[3], material: material(shared, {range, soft, vertex, fragment, side: T.DoubleSide})});
-    return {s: kindOf, salt, update: createPatches(scene, terrain, {size, margin: 2, levels: [level(shape, [0, 0, 22, 32], 0), level(far.done(), [22, 32, 70, 130], 30)],
-      fill(i, j) {
-        const o = {slot: new Float32Array(cells * cells * 4), look: new Float32Array(cells * cells * 4), count: 0};
-        for (let v = 0; v < cells; v++) for (let u = 0; u < cells; u++) {
-          const p = grow(kindOf, salt, i * cells + u, j * cells + v);
-          if (!p) continue;
-          const lean = Math.min(1, 1.2 / (1 + hypot(height(p.x + 1, p.n) - height(p.x - 1, p.n), height(p.x, p.n + 1) - height(p.x, p.n - 1))));
-          o.slot.set([p.x, p.y - .01, -p.n, p.size], o.count * 4);
-          o.look.set([p.turn, -(height(p.x + 1, p.n) - height(p.x - 1, p.n)) / 2 * lean, (height(p.x, p.n + 1) - height(p.x, p.n - 1)) / 2 * lean, p.seed], o.count++ * 4);
-        }
-        return o;
-      }})};
+    return createPatches(scene, terrain, {size, name, nursery, margin: 2, snow: () => shared.snowLine.value, levels: [level(shape, [0, 0, 22, 32], 0), level(far.done(), [22, 32, 70, 130], 30)]});
   }
 
   let blooming = [];
@@ -259,18 +233,18 @@ export function createFlowers(scene, terrain, shared, {trail, stream}, onStone) 
     // Only what is in bloom this month is planted.
     season(month) {
       blooming = Object.keys(FLOWERS).filter(k => FLOWERS[k].months.includes(month));
-      for (const [k, l] of layers) l.update.clear();
-      for (const k of blooming) if (!layers.has(k)) layers.set(k, layer(k, FLOWERS[k], Object.keys(FLOWERS).indexOf(k) + 1));
+      for (const l of layers.values()) l.clear();
+      for (const k of blooming) if (!layers.has(k)) layers.set(k, layer(k));
     },
     get blooming() { return blooming; },
-    update(points, eye, reach, until) { let missing = 0; for (const k of blooming) if (layers.get(k).update(points, eye, reach, until)) missing++; return missing; },
+    update(points, eye, reach, until, speed) { let missing = 0; for (const k of blooming) if (layers.get(k)(points, eye, reach, until, speed)) missing++; return missing; },
     // The kind of flower next to (x, n), if any.
     near(x, n, within) {
       let best = null;
       for (const k of blooming) {
-        const {s, salt} = layers.get(k), I = Math.floor(x / s.gap), J = Math.floor(n / s.gap);
+        const kind = growth.kinds[k], I = Math.floor(x / kind.gap), J = Math.floor(n / kind.gap);
         for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) {
-          const p = grow(s, salt, i, j), d = p && hypot(p.x - x, p.n - n);
+          const p = growth.flower(kind, i, j), d = p && hypot(p.x - x, p.n - n);
           if (p && d < within && (!best || d < best.d)) best = {kind: k, d, ...p};
         }
       }

@@ -13,5 +13,6 @@ CELL = 5.0
 CHUNK = 256
 X0, Y0 = 550_000.0, 135_000.0      # south-west corner
 NX, NY = 36, 20                    # chunks east, north
+COARSE = 4                         # the overview has every 4th node (20 m)
 W, H = NX * CHUNK, NY * CHUNK      # cells
 X1, Y1 = X0 + W * CELL, Y0 + H * CELL

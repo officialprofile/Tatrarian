@@ -9,6 +9,9 @@ import {MONTHS} from '../src/season.js';
 import {FLOWERS} from '../src/flowers.js';
 import {album} from '../src/gallery.js';
 import {createBridges} from '../src/bridges.js';
+import {createPace} from '../src/pace.js';
+import {createGround} from '../src/ground.js';
+import {sharpen} from '../src/detail.js';
 import {SPEC, shaping} from '../src/quadruped.js';
 import {finish} from '../src/creature.js';
 
@@ -49,6 +52,23 @@ test('the sun sets when it does in Zakopane', () => {
 test('a ray finds the ground', () => {
   const hit = hitTerrain(() => 100, {x: 0, y: 200, z: 0}, {x: .707, y: -.707, z: 0});
   assert.ok(Math.abs(hit.x - 100) < 1);
+});
+
+test('the 2.5 m grid of a tile lies on its 5 m triangles, plus what was packed', () => {
+  const chunk = 8, cell = 5, side = chunk + 3, w = 2 * chunk + 3, height = new Float32Array(side * side).map((_, k) => 900 + k * 7919 % 13);
+  const packed = more => { const z = more.map(v => v << 1 ^ v >> 31); return new Uint8Array([...z.map(v => v & 255), ...z.map(v => v >> 8)]).buffer; };
+  const land = () => { const g = createGround({cell, chunk, nx: 1, ny: 1, coarse: 4}, {w: 3, h: 3}, []); g.add(0, 0, {x: 0, n: 0, height, cover: null, rocky: true}); return g; };
+  const plain = land(), rough = land(), more = Array.from({length: w * w}, (_, k) => k * 31 % 17 - 8 << 4);
+  assert.ok(!rough.fine(0, 0) && rough.detail(0, 0) === 1);
+  const relief = new Uint8Array(side * side * 4).fill(90), flat = sharpen({height, relief}, packed(more.map(() => 0)), chunk, cell);
+  rough.sharpen(0, 0, sharpen({height, relief}, packed(more), chunk, cell).fine);
+  assert.ok(rough.fine(0, 0) && rough.detail(0, 0) === 2);
+  for (let r = 0; r < 2 * chunk; r++) for (let c = 0; c < 2 * chunk; c++) {
+    const x = c * 2.5, n = r * 2.5, k = (r + 1) * w + c + 1;
+    assert.ok(Math.abs(rough.height(x, n) - plain.height(x, n) - more[k] / 20) < 1e-3, `node ${c}, ${r}`);
+  }
+  // Where nothing was added the smooth relief of the 5 m grid stays as it is.
+  assert.ok(flat.relief.length === (2 * side) ** 2 * 4 && flat.relief.every(v => v === 90));
 });
 
 // Built data: known places must have the right height. Skipped before the build.
@@ -214,4 +234,29 @@ test('every part of a cave can be reached from its door', {skip: !existsSync(new
     assert.equal(seen.size, count, c.n);
     assert.ok(c.parts.every(p => p[1] < count), c.n);
   }
+});
+
+test('quality drops only where that helps, and comes back', () => {
+  // work: milliseconds of a frame for the two knobs; the browser shows a frame every `beat` milliseconds at best.
+  const run = (work, beat, frames, state = {ratio: 1.75, reach: 1}) => {
+    const pace = createPace([{get: () => state.ratio, set: v => { state.ratio = v; }, low: 1}, {get: () => state.reach, set: v => { state.reach = v; }, low: .32}]);
+    let changes = 0, seen = JSON.stringify(state);
+    for (let k = 0; k < frames; k++) {
+      pace(Math.max(beat, work(state, k)));
+      if (JSON.stringify(state) !== seen) { changes++; seen = JSON.stringify(state); }
+    }
+    return {...state, changes};
+  };
+  // Held at 30 frames a second with an idle machine: each knob is tried once and put back.
+  assert.deepEqual(run(() => 8, 33.3, 20000), {ratio: 1.75, reach: 1, changes: 3});
+  // A weak graphics card: fewer pixels are enough.
+  const card = run(s => 12 * s.ratio ** 2, 16.7, 2000);
+  assert.ok(card.ratio < 1.75 && card.reach === 1);
+  // A weak processor: pixels change nothing and stay, distances shrink.
+  const processor = run(s => 8 + 30 * s.reach, 16.7, 2000);
+  assert.ok(processor.ratio === 1.75 && processor.reach < 1);
+  // Another program slowed everything down for a minute.
+  assert.deepEqual((({ratio, reach}) => ({ratio, reach}))(run((s, k) => (k < 1500 ? 25 : 4) * s.ratio ** 2, 16.7, 60000)), {ratio: 1.75, reach: 1});
+  // At the limit the steps up get rarer and rarer.
+  assert.ok(run(s => 10 * s.ratio ** 2, 16.7, 200000).changes < 24);
 });

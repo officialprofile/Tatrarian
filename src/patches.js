@@ -2,18 +2,9 @@
 // the camera. Every instance appears and changes its level of detail at its own distance.
 import * as T from 'three';
 import {LIGHT, AIR, ROCK, PROJECT, PEEK} from './shading.js';
+import {BINS, sorted} from './lattice.js';
 
-export function random(i, j) {
-  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-// Smooth noise 0-1 with waves of the given length in metres.
-export function noise(x, n, length) {
-  const u = x / length, v = n / length, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b);
-  return (random(i, j) * (1 - s) + random(i + 1, j) * s) * (1 - t) + (random(i, j + 1) * (1 - s) + random(i + 1, j + 1) * s) * t;
-}
+export {noise, random} from './lattice.js';
 
 // slot: position and size in metres; look: turn, lean x, lean z, seed.
 // range: the level is shown from x-y to z-w metres from the camera. Levels melt into each other pixel by
@@ -43,23 +34,13 @@ export function material(uniforms, {range, soft = 0, vertex, fragment, side = T.
     fragmentShader: `${LIGHT} ${AIR} ${ROCK} ${PEEK}\n${fragment}`});
 }
 
-// Those that are visible from furthest away come first, so that a distant patch draws only its beginning.
-const BINS = 32, order = seed => BINS - 1 - Math.floor(seed * 7.31 % 1 * BINS);
-function sorted({slot, look, more, door, count}) {
-  const at = new Uint32Array(BINS + 1), out = [slot, look, more, door].map(a => a && new Float32Array(count * 4));
-  for (let k = 0; k < count; k++) at[order(look[k * 4 + 3]) + 1]++;
-  for (let b = 0; b < BINS; b++) at[b + 1] += at[b];
-  for (let k = 0; k < count; k++) {
-    const to = at[order(look[k * 4 + 3])]++;
-    [slot, look, more, door].forEach((a, m) => { if (a) for (let c = 0; c < 4; c++) out[m][to * 4 + c] = a[k * 4 + c]; });
-  }
-  return {slot: out[0], look: out[1], more: out[2], door: out[3]};
-}
-
-// levels: [{geometry, material, from, to}]; fill(pi, pn, size) returns {slot, look, count}
+// levels: [{geometry, material, from, to}]; fill(pi, pn) returns {slot, look, count}
 // and, for houses, more and door: four further numbers each per instance.
-export function createPatches(scene, terrain, {size, levels, fill, margin = 10}) {
-  const live = new Map(), radius = Math.max(...levels.map(l => l.to)) * (1 + MELT), across = terrain.size / size;
+// With a nursery the patches are filled by its worker, and `name` says with what (patches in growth.js).
+export function createPatches(scene, terrain, {size, levels, fill, margin = 10, nursery, name, snow = () => 0}) {
+  const live = new Map(), sent = new Map(), radius = Math.max(...levels.map(l => l.to)) * (1 + MELT), across = terrain.size / size;
+  // What is seen only from afar can wait; what is seen from further away shows more when it is missing.
+  const nearest = Math.min(...levels.map(l => l.from)) * (1 - MELT), weight = 1 / Math.sqrt(radius);
   let queue = [], last = {x: 1e9, n: 1e9, reach: 0};
 
   function drop(key, p) {
@@ -67,9 +48,8 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
     live.delete(key);
   }
 
-  function build(i, j) {
-    const ci = Math.floor(i / across), cj = Math.floor(j / across), fine = terrain.fine(ci, cj);
-    const filled = fill(i, j, size), {count} = filled, {slot, look, more, door} = sorted(filled), meshes = [];
+  function build({i, j, detail}, {slot, look, more, door, count}) {
+    const meshes = [];
     if (count) {
       let lo = Infinity, hi = -Infinity;
       for (let k = 1; k < count * 4; k += 4) { lo = Math.min(lo, slot[k]); hi = Math.max(hi, slot[k]); }
@@ -92,42 +72,53 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
         meshes.push(mesh);
       }
     }
-    return {i, j, ci, cj, fine, meshes, count};
+    return {i, j, detail, meshes, count};
+  }
+  function place(patch, filled) {
+    const old = live.get(patch.key);
+    if (old) drop(patch.key, old);
+    live.set(patch.key, build(patch, filled));
   }
 
   function clear() {
     for (const [key, p] of live) drop(key, p);
     queue = [];
+    sent.clear();
     last = {x: 1e9, n: 1e9, reach: 0};
   }
 
-  // points: where plants are needed; returns true while patches are still missing.
-  function update(points, eye, reach, until) {
-    const p0 = points[0], r = shown(radius, reach), max = [terrain.width / size, terrain.depth / size];
+  // points: where plants are needed (late: only when there is nothing else to do; ahead: on the way there).
+  // Returns true while patches are still missing.
+  function update(places, eye, reach, until, speed = 0) {
+    // At great speed small things are gone before they could be seen.
+    const p0 = places[0], r = shown(radius, reach), rest = speed > radius * 1.5, max = [terrain.width / size, terrain.depth / size];
+    // Look ahead, but leave no gap between here and there.
+    const points = places.map(p => {
+      const k = p.ahead ? Math.min(1, r / (Math.hypot(p.x - p0.x, p.n - p0.n) || 1)) : 1;
+      return k < 1 ? {x: p0.x + (p.x - p0.x) * k, n: p0.n + (p.n - p0.n) * k} : p;
+    });
     const away = (i, j, p) => Math.hypot(Math.max(i * size - p.x, 0, p.x - (i + 1) * size), Math.max(j * size - p.n, 0, p.n - (j + 1) * size));
     const near = (i, j) => Math.min(...points.map(p => away(i, j, p)));
-    if (queue.length || points.length > 1 || reach !== last.reach || Math.hypot(p0.x - last.x, p0.n - last.n) > size / 6 || terrain.grown !== last.grown) {
-      last = {x: p0.x, n: p0.n, reach, grown: terrain.grown};
+    if (queue.length || points.length > 1 || reach !== last.reach || rest !== last.rest || Math.hypot(p0.x - last.x, p0.n - last.n) > size / 6 || terrain.grown !== last.grown) {
+      last = {x: p0.x, n: p0.n, reach, rest, grown: terrain.grown};
       const wanted = new Map();
-      for (const p of points) {
+      if (!rest) for (const p of points) {
         for (let j = Math.max(0, Math.floor((p.n - r) / size)); j <= Math.min(max[1] - 1, (p.n + r) / size); j++) {
           for (let i = Math.max(0, Math.floor((p.x - r) / size)); i <= Math.min(max[0] - 1, (p.x + r) / size); i++) {
-            const key = j * 65536 + i, has = live.get(key), d = away(i, j, p);
-            if (d < r && (!has || has.fine !== terrain.fine(has.ci, has.cj))) wanted.set(key, {key, i, j, d: has ? d + 200 : d});
+            const d = away(i, j, p);
+            if (d >= r) continue;
+            const key = j * 65536 + i, has = live.get(key), detail = terrain.detail(Math.floor(i / across), Math.floor(j / across));
+            if (has?.detail >= detail || sent.get(key)?.detail >= detail) continue;
+            // Nearest first; what stands on the coarse ground of the overview has to be planted again later.
+            const rank = Math.max(d, nearest) * weight + (has ? 4 : 0) + (detail ? 0 : 6) + (p.late ? 100 : 0);
+            if (!(wanted.get(key)?.rank <= rank)) wanted.set(key, {key, i, j, detail, rank});
           }
         }
       }
-      queue = [...wanted.values()].sort((a, b) => a.d - b.d);
+      queue = [...wanted.values()].sort((a, b) => a.rank - b.rank);
       for (const [key, p] of live) if (near(p.i, p.j) > r * 1.15 + 20) drop(key, p);
     }
-    let made = 0;
-    while (made < queue.length && performance.now() < until) {
-      const {key, i, j} = queue[made++], old = live.get(key);
-      const fresh = build(i, j);
-      if (old) drop(key, old);
-      live.set(key, fresh);
-    }
-    queue.splice(0, made);
+    if (!nursery) while (queue.length && performance.now() < until) { const p = queue.shift(); place(p, sorted(fill(p.i, p.j))); }
     for (const p of live.values()) {
       if (!p.meshes.length) continue;
       const close = away(p.i, p.j, {x: eye.x, n: -eye.z}), ball = p.meshes[0].geometry.boundingSphere;
@@ -139,7 +130,11 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
         m.geometry.instanceCount = Math.min(p.count, Math.ceil(p.count * (Math.min(1, (last - low) / (last - first)) + 2 / BINS)));
       });
     }
-    return queue.length > 0;
+    return queue.length + sent.size > 0;
   }
+  nursery?.join({name, snow, first: () => queue[0],
+    take() { const p = queue.shift(); sent.set(p.key, p); return p; },
+    // A patch that was ordered again, or forgotten, in the meantime is not wanted any more.
+    place(patch, filled) { if (sent.get(patch.key) === patch) { sent.delete(patch.key); place(patch, filled); } }});
   return Object.assign(update, {clear});
 }
