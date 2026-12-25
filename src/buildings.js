@@ -176,6 +176,13 @@ export async function createBuildings(scene, terrain, uniforms, base = 'data/') 
       }
       return p;
     },
+    // Top of the roof at (x, n) above sea level, 0 where there is no house.
+    roof(x, n) {
+      const hit = within(x, n, 0);
+      if (!hit) return 0;
+      const {k, w, l, c, s} = hit, corner = (u, v) => terrain.height(col(0, k) / 10 + u * w * c - v * l * s, col(1, k) / 10 + u * w * s + v * l * c);
+      return Math.max(corner(1, 1), corner(1, -1), corner(-1, 1), corner(-1, -1)) + col(5, k) / 10 + (col(6, k) === 2 ? .5 : w * .8);
+    },
     // Is there a house around this point?
     inside(x, y, n, gap) {
       const hit = within(x, n, gap);

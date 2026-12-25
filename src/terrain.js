@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {bilinear, unpackHeight} from './geo.js';
 import {LIGHT, AIR, ROCK, PROJECT} from './shading.js';
+import {PAVING} from './paving.js';
 import {WATER, lakeGeometry, lakeMaterial} from './water.js';
 
 export async function bytes(url) {
@@ -15,8 +16,10 @@ export async function bytes(url) {
 
 // Land cover (see pipeline/build.py): colour and how much bare stone shows, 0-1.
 const COVER = [null, [.05, .085, .035, 0], [.085, .13, .045, 0], [.098, .152, .046, 0], [.12, .135, .07, .6],
-  [.12, .13, .07, 1], [.2, .19, .13, 0], [.13, .13, .09, .45]];
+  [.12, .13, .07, 1], [.105, .145, .05, 0], [.13, .13, .09, .45]], YARD = [.17, .165, .13, 0];
 const byHeight = e => e < 950 ? COVER[3] : e < 1500 ? COVER[1] : e < 1800 ? COVER[2] : e < 2250 ? COVER[3] : COVER[5];
+// Under and around houses and on paved areas (see clearings() in pipeline/build.py).
+export const BUILT = 6 | 1 << 3;
 const FAR = [[700, 1], [1900, 2], [5200, 4], [13000, 8], [Infinity, 16]];   // [distance, mesh step in cells]
 const DETAIL = 5200, FORGET = 9000, DEEPEST = 12.3;
 const DEPTH = Float32Array.from({length: 32}, (_, code) => .12 * code ** 1.35);   // as in pipeline/build.py
@@ -32,9 +35,9 @@ const vertexShader = `
   }`;
 
 const fragmentShader = `
-  ${LIGHT} ${AIR} ${ROCK} ${WATER.replace('reliefMap, slopes;', 'reliefMap;')}
-  uniform sampler2D relief, ground, trails, streams;
-  uniform vec4 frame, lines; uniform float trailsOn;
+  ${LIGHT} ${AIR} ${ROCK} ${WATER.replace('reliefMap, slopes;', 'reliefMap;')} ${PAVING}
+  uniform sampler2D relief, ground, trails, ways;
+  uniform vec4 frame, lines; uniform float trailsOn, trailsNear;
   varying vec3 vWorld; varying vec2 vUv;
   void main(){
     vec2 uv = vUv * frame.xy + frame.zw, lineUv = vUv * lines.xy + lines.zw;
@@ -78,9 +81,21 @@ const fragmentShader = `
     base = mix(base, vec3(.55, .59, .66), snow);
     vec3 nn = normalize(mix(nr, n, snow * .7));
 
-    vec4 stream = texture2D(streams, lineUv), trail = texture2D(trails, lineUv);
+    // Roads and water: see GROUND in lines.js.
+    vec4 way = texture2D(ways, lineUv), trail = texture2D(trails, lineUv);
+    float road = max(way.r, way.g), rail = min(way.b, min(way.r, way.g)), stream = way.b * (1. - road);
+    if (road > .01) {
+      float loose = min(way.r, way.g) / road, hard = max(way.r - way.g, 0.) / road;
+      vec3 top = mix(vec3(.2, .188, .17) * (.75 + .3 * fine.b + .3 * close.b) * (1. - .45 * (d < 60. && loose + hard < .5 ? joint(vRel.xz, d) : 0.)), vec3(.075, .077, .08) * (.75 + .3 * mid.r + .3 * close.b), hard);
+      vec3 ballast = vec3(.13, .125, .12) * (.4 + 1.1 * close.a);
+      if (rail > .3 && d < 75.) ballast = railway(ballast, vRel.xz, d, vec3(.2, .2, .21) + sunColor * .06);
+      top = mix(top, mix(vec3(.2, .165, .115) * (.45 + .4 * fine.b + .6 * close.a), ballast, rail / road), loose);
+      float cover = mix(smoothstep(.3, .7, road), road, smoothstep(250., 900., d));
+      base = mix(base, top, cover * (1. - snow * mix(.45, .9, loose)));
+      nn = normalize(mix(nn, n, cover * .8));
+    }
     // Wet stones under a stream close by; from afar the painted line is the water.
-    base = mix(base, mix(base * .45, vec3(.05, .11, .125) + .1 * smoothstep(.6, .8, fine.b), smoothstep(450., 800., d)), stream.a * .85 * (1. - snow));
+    base = mix(base, mix(base * .45, vec3(.05, .11, .125) + .1 * smoothstep(.6, .8, fine.b), smoothstep(450., 800., d)), stream * .85 * (1. - snow));
     // Lake bed: the water above swallows red light first; sunlight dances on the stones.
     if (wet > 0.) {
       vec2 dance = vec2(texture2D(grain, p.xz / 7.3 + time * .013).g, texture2D(grain, p.zx / 6.1 - time * .017).g);
@@ -90,12 +105,15 @@ const fragmentShader = `
     }
     float lit = sunlit(p) * smoothstep(-.02, .12, dot(n, sunDir));
     vec3 color = base * (sunColor * max(dot(nn, sunDir), 0.) * lit + ambient() * (.4 + .6 * nn.y) * (1. - .45 * under));
-    // Close up the painted line narrows to a trodden path; far off it is the map colour.
-    float far = smoothstep(60., 450., d);
+    // Close up the painted line narrows to a trodden path, with worn paint of its colour if that is to stay; far off it is the map colour.
+    // Without the colours only the trodden path itself is left.
+    float drawn = smoothstep(60., 450., d);
     vec4 gravel = texture2D(grain, p.xz / 9.);
-    vec3 path = mix(vec3(.2, .165, .12) * (.35 + .5 * fine.b + .7 * gravel.a), trail.rgb, far);
+    float worn = smoothstep(.4, .66, texture2D(grain, p.xz / 3.1).a * .6 + gravel.a * .4);
+    float far = max(drawn, trailsNear * (.15 + .7 * worn)) * trailsOn;
+    vec3 path = mix(vec3(.2, .165, .12) * (.35 + .5 * fine.b + .7 * gravel.a), trail.rgb * mix(.14 + .2 * fine.b + .3 * gravel.a, 1., drawn), far);
     color = mix(color, path * (sunColor * .7 * mix(max(dot(n, sunDir), 0.) * lit, 1., far) + skyColor * .8 + .04 * far * (1. - .8 * night)),
-      mix(smoothstep(.8, 1., trail.a), trail.a, far) * trailsOn * (1. - snow * (1. - far) * .7));
+      mix(smoothstep(.84, 1., trail.a) * (1. - road * (1. - far)), trail.a, drawn) * mix(1. - .75 * smoothstep(200., 2500., d), 1., trailsOn) * (1. - snow * (1. - far) * .7));
 
     if (wet > 0. && d > 450.) {
       vec4 w = lake(p, 4.);
@@ -151,7 +169,7 @@ function surface(height, cover, stride, apron, w, h, cell) {
       relief[k + 1] = 127.5 + dn / len * 127;
       relief[k + 2] = cls === 7 ? 0 : high * 17;
       relief[k + 3] = cls === 7 ? 255 * DEPTH[high] / DEEPEST : 0;
-      const c = COVER[cls] || byHeight(height[at]);
+      const c = cover[at] === BUILT ? YARD : COVER[cls] || byHeight(height[at]);
       for (let m = 0; m < 4; m++) ground[k + m] = c[m] * 255;
     }
   }
@@ -264,7 +282,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
       const material = new T.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...uniforms,
         origin: {value: new T.Vector2(c.x, c.n)}, size: {value: size},
         relief: {value: whole.relief}, ground: {value: whole.ground}, frame: {value: c.frame},
-        trails: {value: whole.trails}, streams: {value: whole.streams}, lines: {value: c.lines}}});
+        trails: {value: whole.trails}, ways: {value: whole.ways}, lines: {value: c.lines}}});
       c.mesh = new T.Mesh(new T.BufferGeometry(), material);
       c.mesh.visible = false;
       c.mesh.matrixAutoUpdate = false;
@@ -309,10 +327,10 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
   function paint(c, pixels) {
     const u = c.mesh.material.uniforms;
     c.painted?.trails.dispose();
-    c.painted?.streams.dispose();
+    c.painted?.ways.dispose();
     c.painted = pixels ? painter(c.x, c.n, size, size, pixels) : null;
     u.trails.value = (c.painted || whole).trails;
-    u.streams.value = (c.painted || whole).streams;
+    u.ways.value = (c.painted || whole).ways;
     u.lines.value = pixels ? full : c.lines;
     c.pixels = pixels;
   }
@@ -337,7 +355,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
       if (c.lake) c.lake.visible = c.d < 1800;
       if (!has && c.d < DETAIL && !loading.has(c) && loading.size < 10) load(c).catch(console.error);
       if (has && c.d > FORGET && !c.step) continue;
-      const step = FAR.find(([d]) => c.d < d)[1], pixels = c.d < 700 ? 1024 : c.d < 1900 ? 512 : 0;
+      const step = FAR.find(([d]) => c.d < d)[1], pixels = c.d < 160 ? 2048 : c.d < 700 ? 1024 : c.d < 1900 ? 512 : 0;
       const dressed = Boolean(has) && c.d < (c.own ? FORGET : DETAIL);
       if (step === c.step && !c.fresh && pixels === c.pixels && dressed === Boolean(c.own)) continue;
       if (performance.now() > until) { busy = true; break; }
@@ -382,7 +400,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
     shade.needsUpdate = true;
   }
 
-  const api = {grown: 0, meta, width, depth, size, height, water, overview, update, castShadows, chunks,
+  const api = {deck: () => -Infinity, grown: 0, meta, width, depth, size, height, water, overview, update, castShadows, chunks,
     // The highest of ground and water.
     top: (x, n) => Math.max(height(x, n), water(x, n)),
     cover: (x, n) => ground(x, n) & 7,

@@ -41,7 +41,7 @@ export function createSound() {
       return {filter, gain: gain.gain};
     };
     layers = {wind: layer('lowpass', 450, .7), whistle: layer('bandpass', 900, 14), leaves: layer('highpass', 3200, .5),
-      stream: layer('bandpass', 1100, .6), fall: layer('lowpass', 1800, .4), rain: layer('highpass', 1400, .4)};
+      stream: layer('bandpass', 1100, .6), fall: layer('lowpass', 1800, .4), rain: layer('highpass', 1400, .4), fire: layer('lowpass', 420, .5), lap: layer('bandpass', 420, .5)};
   }
 
   const level = (param, value, time = .6) => param.setTargetAtTime(value, ctx.currentTime, time);
@@ -129,11 +129,48 @@ export function createSound() {
     for (let i = 0; i < crumbs; i++) click({at: rnd(.01, .13), f: f * rnd(1, 2.2), q: 5, dur: .02, gain: loud * rnd(.2, .55), pan: pan + rnd(-.1, .1), dry: true});
     if (ground === 'wade') tone({at: .05, f: rnd(320, 460), to: rnd(700, 950), dur: .06, gain: .03 * weight, pan, echo: 0});
   }
-  // Water pushed aside, then a few bubbles.
+  // A rush of water: noise that swells and dies away while its colour moves from f[0] through f[1] to f[2].
+  function rush({at = 0, type = 'bandpass', f, q = .5, rise, dur, gain, pan = 0}) {
+    const t = ctx.currentTime + at, src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), amp = ctx.createGain(), side = ctx.createStereoPanner();
+    src.buffer = noise;
+    src.loop = true;
+    filter.type = type;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(f[0], t);
+    filter.frequency.exponentialRampToValueAtTime(f[1], t + rise);
+    filter.frequency.exponentialRampToValueAtTime(f[2], t + dur);
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(gain, t + rise);
+    amp.gain.setTargetAtTime(0, t + rise, (dur - rise) / 4);
+    side.pan.value = Math.max(-1, Math.min(1, pan));
+    src.connect(filter).connect(amp).connect(side).connect(out);
+    src.start(t, rnd(0, 3));
+    src.stop(t + dur + .1);
+  }
+  // Drops falling back, fewer and fewer.
+  function drops(count, from, to, gain, pan) {
+    for (let i = 0; i < count; i++) {
+      const k = Math.random() ** 1.7;
+      click({at: from + (to - from) * k, f: rnd(700, 3400), q: rnd(1, 3), dur: rnd(.015, .06), gain: gain * rnd(.25, 1) * (1 - .6 * k), pan: pan + rnd(-.35, .35), dry: true});
+    }
+  }
   function splash(force, pan = 0) {
-    click({f: 620, q: .5, dur: .3 + .35 * force, gain: .5 + .9 * force, pan, dry: true});
-    click({at: .05, f: 2400, q: .6, dur: .22 + .4 * force, gain: .16 + .35 * force, pan, dry: true});
-    for (let i = 0; i < 3 + force * 7; i++) { const f = rnd(380, 900); tone({at: rnd(.08, .35 + force * .5), f, to: f * rnd(1.4, 2.1), dur: rnd(.03, .08), gain: .022 + .02 * force, pan: pan + rnd(-.3, .3), echo: 0}); }
+    rush({type: 'lowpass', f: [900, 1500, 260], rise: .025, dur: .5 + .6 * force, gain: .4 + .8 * force, pan});
+    rush({at: .02, f: [1500, 3200, 1300], rise: .05, dur: .4 + .7 * force, gain: .25 + .6 * force, pan});
+    drops(8 + force * 26, .1, .6 + force * .9, .12 + .2 * force, pan);
+  }
+  // Swimming: the arms part the water quietly, the legs push it away harder.
+  function stroke(force, kick, pan = 0) {
+    const loud = (.6 + .4 * force) * rnd(.8, 1.15), tone_ = rnd(.88, 1.14), f = (...a) => a.map(v => v * tone_);
+    if (kick) {
+      rush({type: 'lowpass', f: f(260, 720, 200), rise: .13, dur: 1.15, gain: .5 * loud, pan});
+      rush({at: .04, f: f(800, 1700, 700), rise: .16, dur: .95, gain: .3 * loud, pan});
+      drops(7, .25, 1.1, .07 * loud, pan);
+    } else {
+      rush({type: 'lowpass', f: f(220, 520, 190), rise: .24, dur: 1, gain: .34 * loud, pan: pan - .15});
+      rush({at: .06, f: f(900, 1500, 800), rise: .26, dur: .85, gain: .15 * loud, pan: pan + .15});
+      drops(5, .35, 1, .05 * loud, pan);
+    }
   }
 
   // An avalanche: a deep roar that swells and dies away.
@@ -174,7 +211,7 @@ export function createSound() {
       level(out.gain, on ? 1 : 0, .15);
       return on;
     },
-    // env: {height, above, forest, stream, fall, sun, winter, wind, rain, thunder}
+    // env: {height, above, forest, stream, fall, fire, swim, sun, winter, wind, rain, thunder}
     update(dt, env) {
       if (!on) return;
       const high = Math.max(0, Math.min(1, (env.height - 1200) / 1100)), t = ctx.currentTime;
@@ -188,6 +225,10 @@ export function createSound() {
       level(layers.leaves.gain, env.forest ? .05 * gust * (1 - up) : 0);
       level(layers.stream.gain, .5 * Math.max(0, 1 - env.stream / 160) ** 2 * (env.winter ? .3 : 1));
       level(layers.fall.gain, .9 * Math.max(0, 1 - env.fall / 350) ** 2);
+      level(layers.lap.gain, env.swim ? .1 + .05 * Math.sin(t * 1.7) + .04 * Math.sin(t * 2.9 + 1) : 0, .4);
+      // The fire hums and its wood cracks.
+      level(layers.fire.gain, env.fire * (.24 + .06 * Math.sin(t * 5.3) * Math.sin(t * 2.1)), .2);
+      if (env.fire > .02 && Math.random() < dt * 9) for (let i = 0, k = Math.random() < .25 ? 5 : 1; i < k; i++) click({at: i * rnd(.01, .05), f: rnd(1300, 5200), q: 1.6, dur: rnd(.008, .03), gain: env.fire * rnd(.15, .9), pan: rnd(-.25, .25), dry: true});
       level(echoBus.gain, env.forest ? .05 : .15 + .55 * high, 1);
       if ((timer -= dt) < 0) {
         timer = rnd(4, 11);
@@ -207,6 +248,7 @@ export function createSound() {
     },
     step(...a) { if (on) step(...a); },
     splash(...a) { if (on) splash(...a); },
+    stroke(...a) { if (on) stroke(...a); },
     rumble(...a) { if (on) rumble(...a); },
     // A stone hitting rock.
     knock(loud, delay, pan) { if (on) { click({at: delay, f: rnd(180, 420), q: 1.4, dur: rnd(.08, .2), gain: 1.6 * loud, pan}); click({at: delay + .01, f: rnd(700, 1900), q: 2, dur: rnd(.04, .1), gain: .8 * loud, pan}); } },

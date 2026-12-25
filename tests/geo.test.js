@@ -4,7 +4,7 @@ import {readFileSync, existsSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {unpackHeight, bilinear, belt, lineDistance, sunDirection, hitTerrain} from '../src/geo.js';
 import {decode, distanceIndex, FAR} from '../src/paths.js';
-import {WEATHER, createWeather} from '../src/weather.js';
+import {WEATHER, createWeather, preset, tatraTime} from '../src/weather.js';
 import {MONTHS} from '../src/season.js';
 import {FLOWERS} from '../src/flowers.js';
 
@@ -28,9 +28,18 @@ test('bilinear, belts, distance to a trail', () => {
 });
 
 test('the summer noon sun stands high in the south', () => {
-  const [east, up, north] = sunDirection(12, 7);
-  assert.ok(Math.abs(east) < 1e-9 && up > .85 && north < 0);
+  // Summer time: the sun is highest three quarters of an hour after noon.
+  const [east, up, north] = sunDirection(12.77, 7);
+  assert.ok(Math.abs(east) < .01 && up > .85 && north < 0);
   assert.ok(sunDirection(7, 7)[0] > 0, 'morning sun in the east');
+});
+
+test('the sun sets when it does in Zakopane', () => {
+  // Middle of the month, to a quarter of an hour.
+  for (const [month, sunrise, sunset] of [[1, 7.5, 16.15], [6, 4.55, 20.8], [10, 7.05, 17.85], [12, 7.5, 15.65]]) {
+    for (const h of [sunrise, sunset]) assert.ok(Math.abs(sunDirection(h, month)[1] + .0145) < .035, `month ${month}, ${h}`);
+    assert.ok(sunDirection(sunset - .5, month)[1] > 0 && sunDirection(sunset + .5, month)[1] < 0);
+  }
 });
 
 test('a ray finds the ground', () => {
@@ -92,7 +101,7 @@ test('the weather drifts without jumps and stands still when paused', () => {
 
 test('every kind of weather can be reached from the sun', () => {
   const seen = new Set(['sun']);
-  for (const k of seen) for (const n of WEATHER[k].next) seen.add(n === 'cold' ? 'snow' : n);
+  for (const k of seen) for (const n of WEATHER[k].next) seen.add({cold: 'snow', calm: 'sea'}[n] || n);
   assert.deepEqual([...seen].sort(), Object.keys(WEATHER).sort());
 });
 
@@ -102,4 +111,53 @@ test('the year has snow in winter, colours in autumn and flowers from spring to 
   assert.ok(january.snow < april.snow && april.snow < july.snow && november.snow < october.snow);
   assert.ok(july.gold < september.gold && september.gold < october.gold && november.gold < october.gold);
   for (let m = 4; m <= 9; m++) assert.ok(Object.values(FLOWERS).some(f => f.months.includes(m)), `nothing blooms in month ${m}`);
+});
+
+const read = name => JSON.parse(readFileSync(new URL(name, data)));
+test('streams run downhill', {skip: !existsSync(new URL('streams.json', data))}, () => {
+  const meta = read('meta.json'), size = meta.chunk * meta.cell, side = meta.chunk + 3, tiles = new Map();
+  const height = (x, n) => {
+    const i = Math.floor(x / size), j = Math.floor(n / size), key = `${i}_${j}`;
+    if (!tiles.has(key)) {
+      const raw = gunzipSync(readFileSync(new URL(`tiles/${key}.h.gz`, data)));
+      tiles.set(key, unpackHeight(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), side));
+    }
+    return bilinear(tiles.get(key), side, side, (x - i * size) / meta.cell + 1, (n - j * size) / meta.cell + 1);
+  };
+  let up = 0, all = 0;
+  for (const s of read('streams.json').filter((_, k) => k % 7 === 0)) {
+    const p = decode(s.p).filter(([x, n]) => x > 0 && n > 0 && x < meta.nx * size && n < meta.ny * size), y = p.map(q => height(...q));
+    for (let i = 1; i < p.length; i++) { all++; if (y[i] > y[i - 1] + .3) up++; }
+  }
+  assert.ok(all > 5000 && up / all < .02, `${up} of ${all} steps go up`);
+});
+
+test('roads and lifts', {skip: !existsSync(new URL('lifts.json', data))}, () => {
+  const roads = read('roads.json'), lifts = read('lifts.json');
+  for (const kind of ['asphalt', 'paved', 'gravel', 'rail']) assert.ok(roads.lines[kind].length > 100, kind);
+  for (const name of ['Kasprowy Wierch - odcinek I', 'Kasprowy Wierch - odcinek II', 'Łomnica']) {
+    assert.ok(lifts.some(l => l.k === 'cable_car' && l.n.endsWith(name)), name);
+  }
+  // The upper station on Kasprowy Wierch.
+  const kasprowy = lifts.find(l => l.n.endsWith('odcinek II'));
+  assert.ok(Math.abs(Math.max(...kasprowy.s.map(s => s[2])) / 10 - 1965) < 25);
+});
+
+test('the weather and the time that are in the Tatras now', () => {
+  for (const [code, cover, name] of [[0, 0, 'sun'], [2, 40, 'sun'], [3, 100, 'cloudy'], [45, 100, 'fog'], [61, 100, 'rain'], [81, 80, 'rain'], [75, 100, 'snow'], [86, 90, 'snow'], [95, 100, 'storm']]) {
+    assert.equal(preset(code, cover), name, `code ${code}`);
+  }
+  assert.deepEqual(tatraTime(new Date('2026-07-01T10:30:00Z')), {month: 7, hour: 12.5});
+  assert.deepEqual(tatraTime(new Date('2026-12-31T23:15:00Z')), {month: 1, hour: .25});
+});
+
+test('landmarks and photographs', {skip: !existsSync(new URL('marks.json', data))}, () => {
+  const marks = read('marks.json'), places = read('places.json');
+  // The cross on Giewont: 15 m, on the summit.
+  const cross = marks.filter(m => m.k === 'iron').sort((a, b) => b.p[2] - a.p[2])[0];
+  assert.ok(Math.abs(cross.p[2] / 10 - 1893) < 6 && cross.p[3] === 150);
+  for (const kind of ['cross', 'double', 'shrine', 'mast', 'lookout', 'dome', 'jump', 'yard']) assert.ok(marks.some(m => m.k === kind), kind);
+  const shown = places.filter(p => p.i);
+  assert.ok(shown.length > 1000);
+  for (const {n, i: [file, w, h, , licence]} of shown) assert.ok(file && w > 0 && h > 0 && licence, n);
 });

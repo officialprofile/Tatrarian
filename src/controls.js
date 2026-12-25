@@ -99,7 +99,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
         for (let d = 14; d <= back + 6; d += 4) {
           const q = {x: x - dx * d, n: n - dn * d}, g = terrain.ground(q.x, q.n);
           if (flora.push({...q}, .3).x !== q.x) blocked += 1;
-          blocked += (terrain.canopy(q.x, q.n) > 2 ? 1 : 0) + (d > back - 4 && ((g & 7) === 7 || g === 6) ? 6 : 0);
+          blocked += (terrain.canopy(q.x, q.n) > 2 ? 1 : 0) + (d > back - 4 && ((g & 7) === 7 || g === BUILT) ? 6 : 0);
         }
         blocked += abs(ground(x - dx * back, n - dn * back) - ground(x, n)) / 12;
         if (!best || blocked < best.blocked) best = {blocked, yaw, back};
@@ -196,7 +196,8 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     state.heading += wrap((flat > 7 && state.travel ? atan2(v.x, -v.z) : state.yaw) - state.heading) * ease(dt, 7);
     const {root, update} = bodies.eagle;
     root.position.copy(p);
-    root.rotation.set(-tilt * .9, PI - state.heading, -bank, 'YXZ');
+    // Turning right, the right wing goes down.
+    root.rotation.set(-tilt * .9, PI - state.heading, bank, 'YXZ');
     update(dt, {dive: smoothstep(-tilt, .35, .8), climb: clamp(tilt * 2, 0, 1), bank, hover, perch: state.perched ? 1 : 0, rate: .62, glide: .45});
   }
 
@@ -211,8 +212,8 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
       want = swim ? k.swim * (fast() ? 1.6 : 1) : fast() ? k.run : k.walk;
     }
     // Slope ahead slows you down; on a wall you slide.
-    const fx = sin(state.heading), fn = cos(state.heading), e = 1.3;
-    const gx = (ground(p.x + e, n) - ground(p.x - e, n)) / 2 / e, gn = (ground(p.x, n + e) - ground(p.x, n - e)) / 2 / e, slope = gx * fx + gn * fn, steep = hypot(gx, gn);
+    const fx = sin(state.heading), fn = cos(state.heading), e = 1.3, flat = terrain.deck(p.x, n) > 0 ? 0 : .5 / e;      // a bridge is level
+    const gx = (ground(p.x + e, n) - ground(p.x - e, n)) * flat, gn = (ground(p.x, n + e) - ground(p.x, n - e)) * flat, slope = gx * fx + gn * fn, steep = hypot(gx, gn);
     const wading = clamp((level - solid(p.x, n)) / k.draft, 0, 1);
     if (!swim) want /= (1 + max(0, slope) * 1.1 + max(0, slope / k.climb - .8) * 6 + max(0, -slope - .7) * .7) * (1 + wading * 1.3);
     state.speed += (want - state.speed) * ease(dt, swim ? 2.5 : 7);
@@ -253,7 +254,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     bodies[kind].own.wet.value = wet;
     bodies[kind].submerge(surface > floor + .12 ? surface : -1);
     const paws = kind === 'fox' ? .55 : 1;
-    update(dt, {speed: state.speed, turn: bank, air: Boolean(falling), swim: state.swimming, height: (x, z) => solid(x, -z), onStroke: () => onStroke(state.speed / k.swim),
+    update(dt, {speed: state.speed, turn: bank, air: Boolean(falling), swim: state.swimming, height: (x, z) => solid(x, -z), onStroke: kick => onStroke(state.speed / k.swim, kick),
       onStep: leg => onStep(kind, paws * clamp(.55 + state.speed / k.run * .6, 0, 1.1), p.x, next.n, (leg?.offset || leg?.left ? .12 : -.12))});
   }
 

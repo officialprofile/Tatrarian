@@ -6,9 +6,11 @@ import {head, hands} from './person.js';
 const {sin, cos, PI, max, min, abs, atan2, acos, hypot, floor} = Math, TAU = PI * 2;
 const smooth = T.MathUtils.smoothstep, lerp = T.MathUtils.lerp, clamp = T.MathUtils.clamp;
 
+// The arms are modelled a little away from the body, SPREAD radians, so that the sleeves do not stick to the jacket.
+const SPREAD = .35;
 const BONES = [['hips', null, [0, .96, 0]], ['spine', 'hips', [0, 1.06, -.005]], ['chest', 'spine', [0, 1.24, -.01]], ['neck', 'chest', [0, 1.47, .0]], ['head', 'neck', [0, 1.56, .02]],
   ...[['L', 1], ['R', -1]].flatMap(([k, s]) => [
-    ['arm' + k, 'chest', [s * .185, 1.42, -.01]], ['fore' + k, 'arm' + k, [s * .235, 1.15, -.02]], ['hand' + k, 'fore' + k, [s * .25, .91, .03]],
+    ['arm' + k, 'chest', [s * .185, 1.42, -.01]], ['fore' + k, 'arm' + k, [s * .279, 1.162, -.02]], ['hand' + k, 'fore' + k, [s * .363, .936, .03]],
     ['thigh' + k, 'hips', [s * .09, .92, 0]], ['shin' + k, 'thigh' + k, [s * .098, .5, .012]], ['foot' + k, 'shin' + k, [s * .1, .095, -.012]]])]
   .map(([name, parent, at]) => ({name, parent, at}));
 
@@ -26,8 +28,9 @@ const PARTS = [
   ...[1, -1].flatMap(s => [
     {bone: 'chest', tag: 'strap', a: [s * .09, 1.47, -.1], b: [s * .098, 1.44, .075], r: [.026, .026], s: [1, .6, 1], group: 3},
     {bone: 'chest', tag: 'strap', a: [s * .098, 1.44, .08], b: [s * .125, 1.2, .1], r: [.026, .018], s: [1, 1, .55], group: 3},
-    {bone: s > 0 ? 'armL' : 'armR', tag: 'jacket', a: [s * .178, 1.415, -.012], b: [s * .233, 1.16, -.02], r: [.061, .048]},
-    {bone: s > 0 ? 'foreL' : 'foreR', tag: 'jacket', a: [s * .235, 1.15, -.02], b: [s * .248, .955, .02], r: [.047, .037]},
+    {bone: s > 0 ? 'armL' : 'armR', tag: 'jacket', a: [s * .178, 1.415, -.012], b: [s * .213, 1.343, -.014], r: [.054, .055]},
+    {bone: s > 0 ? 'armL' : 'armR', tag: 'jacket', a: [s * .2, 1.38, -.013], b: [s * .277, 1.17, -.02], r: [.059, .048], group: s > 0 ? -1 : -2},
+    {bone: s > 0 ? 'foreL' : 'foreR', tag: 'jacket', a: [s * .279, 1.162, -.02], b: [s * .347, .978, .021], r: [.047, .037], group: s > 0 ? -1 : -2},
     {bone: s > 0 ? 'thighL' : 'thighR', tag: 'trousers', a: [s * .087, .91, -.004], b: [s * .097, .52, .008], r: [.09, .062]},
     {bone: s > 0 ? 'shinL' : 'shinR', tag: 'trousers', a: [s * .098, .5, .008], b: [s * .1, .2, -.012], r: [.061, .05]},
     {bone: s > 0 ? 'shinL' : 'shinR', tag: 'sock', a: [s * .1, .2, -.012], b: [s * .1, .15, -.012], r: [.046, .046]},
@@ -87,7 +90,7 @@ export function hiker(uniforms) {
   face.root.position.set(...J.head.rest.map(v => -v));
   J.head.add(face.root);
   const fists = hands(uniforms);
-  fists.forEach((f, i) => J['hand' + 'LR'[i]].add(f.root));
+  fists.forEach((f, i) => { f.root.rotation.z = i ? -SPREAD : SPREAD; J['hand' + 'LR'[i]].add(f.root); });
   const limbs = [it, face, ...fists].map(l => ({...l}));
   const angle = (from, to) => { const a = atan2(to[1] - from[1], to[0] - from[0]); return a < 0 ? a + TAU : a; };   // [y, z]
   const yz = name => [J[name].rest[1], J[name].rest[2]];
@@ -97,7 +100,7 @@ export function hiker(uniforms) {
       lengths: [hypot(n[0] - h[0], n[1] - h[1]), hypot(a[0] - n[0], a[1] - n[1])], angles: [angle(h, n), angle(n, a)]};
   });
   const reach = ['L', 'R'].map(k => limb(J['arm' + k], J['fore' + k], J['hand' + k], -1)), kick = ['L', 'R'].map(k => limb(J['thigh' + k], J['shin' + k], J['foot' + k], 1));
-  const v = new T.Vector3(), wrap = q => atan2(sin(q), cos(q));
+  const v = new T.Vector3(), elbow = new T.Vector3(), wrap = q => atan2(sin(q), cos(q));
   let phase = 0, clock = 0, pace = 0, swimming = 0, flying = 0, pitch = 0, look = 0, still = 0, stroke = 0, low = 0;
 
   function update(dt, {speed = 0, turn = 0, air = false, swim = false, height, onStep, onStroke}) {
@@ -129,32 +132,34 @@ export function hiker(uniforms) {
     });
     const lowest = min(feet[0].ground, feet[1].ground);
     low += (lowest - low) * min(1, dt * 9);
-    const crouch = .006 + move * lerp(.035, .09, run) + abs(pitch) * .07, bob = move * lerp(.022, .06, run) * cos(wave * 2 + .6);
-    const h = J.hips;
-    h.position.set(move * sin(wave) * -.018, h.rest[1] + low * S - crouch + bob, 0);
+    const crouch = .006 + move * lerp(.035, .09, run) + abs(pitch) * .07, bob = move * lerp(.02, .055, run) * cos(wave * 2 - lerp(3.9, 5.4, run));      // highest over a straight leg, when running in the air
+    // fore: 1 when the left foot is in front, over: 1 when the weight rests on the left leg.
+    const h = J.hips, fore = cos(wave - .4) * move, over = sin(wave - .4) * move;
+    h.position.set(over * lerp(.018, .008, run), h.rest[1] + low * S - crouch + bob, 0);
     // One stroke: glide, pull and breathe, heels up, kick. Without moving forward one treads water, more upright.
     const along = swimming * smooth(pace, .1, .7), before = stroke;
     stroke = (stroke + dt * (swim ? .4 + pace * .19 : 0)) % 1;
-    if (swim && along > .3 && [.34, .78].some(m => before < m && stroke >= m)) onStroke?.();
+    if (swim && along > .3) [.34, .78].forEach((m, kick) => { if (before < m && stroke >= m) onStroke?.(kick); });
     it.surge = 1 + along * .42 * cos((stroke - .93) * TAU);
     const trunk = loop(TRUNK, stroke), tread = clock * 2.6, prone = [lerp(.62, trunk[0], along), lerp(-.06, trunk[1], along), lerp(-.22, trunk[2], along)];
     const lean = .05 * move + run * .16 + max(0, pitch) * .5 + min(0, pitch) * .22;
     h.position.y -= swimming * lerp(.36 + sin(tread) * .012, .235 - .025 * sin((stroke - .3) * TAU), along);
-    h.rotation.set(lean * .4 + swimming * prone[0], move * sin(wave) * .1, move * sin(wave) * -.035, 'YXZ');
-    J.spine.rotation.set(lean * .4 + swimming * prone[1] * .5, -move * sin(wave) * .1, 0);
-    J.chest.rotation.set(lean * .35 + sin(clock * 1.6) * .008 + swimming * prone[1] * .5, -move * sin(wave) * .13 - turn * .04, 0);
+    h.rotation.set(lean * .4 + swimming * prone[0], fore * -.09, over * .035, 'YXZ');
+    J.spine.rotation.set(lean * .4 + swimming * prone[1] * .5, fore * .09, over * -.025);
+    J.chest.rotation.set(lean * .35 + sin(clock * 1.6) * .008 + swimming * prone[1] * .5, fore * lerp(.1, .17, run) - turn * .04, over * -.01);
     const idle = 1 - move;
     look += ((idle * sin(clock * .27) * .6 * (still > 2 ? 1 : 0) + turn * .3) - look) * min(1, dt * 2.5);
-    J.neck.rotation.set(-lean * .5 + swimming * prone[2], look * .4, 0);
+    J.neck.rotation.set(-lean * .5 + swimming * prone[2], look * .4 - fore * .1, 0);
     face.update(dt);
     J.head.rotation.set(-lean * .5 + pitch * -.15 * S + swimming * prone[2] * 1.1, look * .6, 0);
 
     for (const [i, k] of ['L', 'R'].entries()) {
-      const s = i ? -1 : 1, w = wave + i * PI, swing = -sin(w) * move;
-      // Arms swing opposite to the legs.
-      J['arm' + k].rotation.set(swing * lerp(.42, .75, run) - .12 * S + lean * -.6 - flying * .5, 0, s * (.07 + flying * .5));
-      J['fore' + k].rotation.set(-lerp(.3 + max(0, -swing) * .45, 1.45, run) * lerp(.7, 1, move), 0, 0);
-      J['hand' + k].rotation.set(.08, 0, 0);
+      // Arms swing against the legs: back with the foot of their side in front. The forearm and the hand follow a little later.
+      const s = i ? -1 : 1, w = wave + i * PI - .5, back = cos(w) * move, late = cos(w - .45) * move, brisk = smooth(pace, .3, 2.2);
+      J['arm' + k].rotation.set(back * lerp(lerp(.2, .37, brisk), .62, run) + lerp(.09, .1, run) * move - .05 * (1 - move) * S - lean * .6 - flying * .5, s * -.18 * run, s * (.075 + back * .03 + flying * .5 - SPREAD));
+      elbow.set(cos(SPREAD), s * sin(SPREAD), 0);
+      J['fore' + k].quaternion.setFromAxisAngle(elbow, -lerp(.2 + move * .06 - late * .13, 1.5 - late * .22, run));
+      J['hand' + k].rotation.set(.06 + late * .1, 0, 0);
       if (swimming < .01) continue;
       const pull = loop(ARMS, stroke), scull = [.17 + .13 * sin(tread), -.16, .36 - .05 * cos(tread), .7, -.7, -.3].map((q, j) => lerp(q, pull[j], along));
       // The hands keep to the water while the chest comes up to breathe.

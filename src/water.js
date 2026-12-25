@@ -298,10 +298,11 @@ export function createStreams(scene, terrain, uniforms, streams, solid) {
       line.forEach((q, i) => {
         const back = line[Math.max(0, i - far)], ahead = line[Math.min(line.length - 1, i + far)], run = Math.hypot(ahead.x - back.x, ahead.n - back.n) || 1;
         const slope = raw[i], tx = (ahead.x - back.x) / run, tn = (ahead.n - back.n) / run;
-        const steep = T.MathUtils.smoothstep(slope, .5, 1.3), hw = q.w * .5 * (1 + .25 * Math.sin(q.v * .31) + .8 * steep) + .15, first = position.length / 3;
+        const steep = T.MathUtils.smoothstep(slope, .5, 1.3), hw = q.w * .5 * (1 + .25 * Math.sin(q.v * .31) + .8 * steep) + .15, deep = Math.min(.4, .12 + .1 * hw), first = position.length / 3;
         for (const u of across) {
           const x = q.x + tn * u * hw, n = q.n - tx * u * hw, g = height(x, n);
-          position.push(x, Math.max(g + .05, Math.min(q.y + .1 + steep * .25 * (1 - u * u), g + .3 + steep)), -n);
+          // Level from bank to bank and thin at the edges; higher ground simply stands out of it.
+          position.push(x, Math.min(q.y + deep, g + .06 + (deep + steep * .3) * (1 - u ** 4)), -n);
           flow.push(u, q.v, .55 + 4.2 * Math.sqrt(Math.min(slope, 2.4)), T.MathUtils.smoothstep(slope, .06, .85));
           half.push(hw);
           if (!cell) continue;

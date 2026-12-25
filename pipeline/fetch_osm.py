@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch names, trails, water and land cover from OpenStreetMap (Overpass, ODbL)."""
+"""Fetch names, trails, roads, lifts, water and land cover from OpenStreetMap (Overpass, ODbL)."""
 import os, subprocess, time
 from config import RAW, LONLAT
 
@@ -10,7 +10,7 @@ QUERIES = {
         node["natural"~"^(peak|saddle|cave_entrance|spring)$"]["name"]{BOX};
         nwr["natural"~"^(valley|water|cliff|arete|ridge)$"]["name"]{BOX};
         nwr["waterway"="waterfall"]["name"]{BOX};
-        nwr["place"~"^(locality|village|town|hamlet|isolated_dwelling)$"]["name"]{BOX};
+        nwr["place"~"^(locality|village|town|suburb|quarter|neighbourhood|hamlet|isolated_dwelling)$"]["name"]{BOX};
         nwr["tourism"~"^(alpine_hut|wilderness_hut|viewpoint|museum)$"]["name"]{BOX};
         nwr["landuse"="meadow"]["name"]{BOX};
         nwr["natural"~"^(grassland|wood)$"]["name"]{BOX};
@@ -25,6 +25,17 @@ QUERIES = {
              f' relation["landuse"~"^(forest|meadow|residential)$"]{BOX};); out geom;',
     'buildings': f'(way["building"]{BOX}; relation["building"]{BOX};'
                  f' nwr["tourism"~"^(alpine_hut|wilderness_hut)$"]{BOX};); out geom;',
+    'roads': f'(way["highway"]{BOX}; way["amenity"="parking"]{BOX}; relation["amenity"="parking"]{BOX};'
+             f' way["railway"~"^(rail|narrow_gauge|light_rail|tram|funicular)$"]{BOX};); out geom;',
+    'lifts': f'way["aerialway"]{BOX}->.lines; .lines out geom; node(w.lines)["aerialway"]; out;',
+    'marks': f'''(
+        nwr["man_made"~"^(cross|tower|mast|observatory|telescope|obelisk|chimney|communications_tower|lighthouse|flagpole|water_tower)$"]{BOX};
+        nwr["historic"~"^(wayside_cross|wayside_shrine|monument|memorial|aircraft|cannon|ruins|castle)$"]{BOX};
+        nwr["summit:cross"="yes"]{BOX}; nwr["tower:type"]{BOX}; nwr["telescope:type"]{BOX};
+        nwr["amenity"~"^(place_of_worship|grave_yard)$"]{BOX}; nwr["landuse"="cemetery"]{BOX};
+        nwr["leisure"~"^(stadium|bird_hide)$"]{BOX}; nwr["sport"="ski_jumping"]{BOX}; nwr["piste:type"="ski_jump"]{BOX};
+        nwr["tourism"~"^(attraction|artwork)$"]{BOX}; nwr["waterway"="dam"]{BOX}; way["man_made"~"^(pier|bridge)$"]{BOX};
+      ); out geom;''',
 }
 DIR = os.path.join(RAW, 'osm')
 os.makedirs(DIR, exist_ok=True)

@@ -1,5 +1,6 @@
 // A 24-hour ring: drag the sun (or the moon) around it to set the time of day.
-export function createDial(root, hour, onChange) {
+// height(hour): sine of the sun's height above the horizon; the ring shows when it is day.
+export function createDial(root, hour, onChange, height) {
   const C = 60, R = 46, NS = 'http://www.w3.org/2000/svg';
   const node = (tag, attributes, parent) => {
     const e = document.createElementNS(NS, tag);
@@ -14,13 +15,12 @@ export function createDial(root, hour, onChange) {
   };
   const svg = node('svg', {viewBox: '0 0 120 120', role: 'slider', tabindex: 0, 'aria-label': 'Pora dnia',
     'aria-valuemin': 0, 'aria-valuemax': 24}, root);
-  const colours = ['#0b1230', '#0b1230', '#1c2756', '#d9774a', '#f2c46b', '#8cc3ee', '#6fb1ea',
-    '#8cc3ee', '#f2c46b', '#d9774a', '#1c2756', '#0b1230'];
-  for (let i = 0; i < 48; i++) {
-    const h = i / 2, [x1, y1] = at(h), [x2, y2] = at(h + .56);
-    node('path', {d: `M${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}`, stroke: colours[Math.floor(h / 2)],
-      'stroke-width': 13, fill: 'none'}, svg);
-  }
+  const colours = [[-.2, '#0b1230'], [-.1, '#1c2756'], [-.03, '#7a4a68'], [.06, '#d9774a'], [.16, '#f2c46b'], [.4, '#8cc3ee'], [1, '#6fb1ea']];
+  const ring = Array.from({length: 96}, (_, i) => {
+    const [x1, y1] = at(i / 4), [x2, y2] = at(i / 4 + .28);
+    return node('path', {d: `M${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}`, 'stroke-width': 13, fill: 'none'}, svg);
+  });
+  const paint = () => { ring.forEach((p, i) => p.setAttribute('stroke', colours.find(([top]) => height(i / 4 + .125) <= top)[1])); set(hour, false); };
   for (const h of [0, 6, 12, 18]) {
     const [x, y] = at(h, 31);
     node('text', {x, y: y + 3, 'text-anchor': 'middle'}, svg).textContent = h;
@@ -32,10 +32,10 @@ export function createDial(root, hour, onChange) {
 
   function set(h, notify = true) {
     hour = (h + 24) % 24;
-    const [x, y] = at(hour), day = hour >= 6 && hour < 19;
+    const [x, y] = at(hour), day = height(hour) > -.015;
     knob.setAttribute('transform', `translate(${x} ${y})`);
     symbol.textContent = day ? '☀' : '☾';
-    symbol.setAttribute('fill', day ? '#d97b00' : '#2a3560');
+    symbol.style.fill = day ? '#d97b00' : '#2a3560';
     const minutes = Math.floor(hour * 60 + .001);
     label.textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
     svg.setAttribute('aria-valuenow', hour);
@@ -53,6 +53,6 @@ export function createDial(root, hour, onChange) {
     const step = {ArrowRight: .25, ArrowUp: .25, ArrowLeft: -.25, ArrowDown: -.25}[e.code];
     if (step) { e.preventDefault(); e.stopPropagation(); set(hour + step); }
   });
-  set(hour, false);
-  return {get hour() { return hour; }, set};
+  paint();
+  return {get hour() { return hour; }, set, paint};
 }

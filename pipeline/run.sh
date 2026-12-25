@@ -3,7 +3,7 @@
 # Heavy files go to $TATRARIAN_RAW (default raw/ in the project).
 set -euo pipefail
 cd "$(dirname "$0")"
-PY=${PYTHON:-/usr/bin/python3}    # needs GDAL (osgeo) and numpy
+PY=${PYTHON:-/usr/bin/python3}    # needs GDAL (osgeo), numpy, scipy and numba
 $PY fetch_pl.py
 $PY fetch_sk.py
 $PY fetch_osm.py

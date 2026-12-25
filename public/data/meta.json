@@ -1,1 +1,1 @@
-{"cell":5.0,"chunk":256,"nx":36,"ny":20,"coarse":4,"x0":550000.0,"y0":135000.0,"min":624.7548217773438,"max":2652.466552734375,"polish_cells":13806902,"slovak":true,"overlap_cells":4166240,"overlap_median_m":0.06396484375,"overlap_p95_abs_m":1.26904296875,"missing_cells":3}
+{"cell":5.0,"chunk":256,"nx":36,"ny":20,"coarse":4,"x0":550000.0,"y0":135000.0,"min":624.0946044921875,"max":2652.466552734375,"polish_cells":13806902,"slovak":true,"overlap_cells":4166240,"overlap_median_m":0.06396484375,"overlap_p95_abs_m":1.26904296875,"missing_cells":3}

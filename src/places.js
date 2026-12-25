@@ -5,15 +5,14 @@ import {KINDS, belt, hitTerrain, lineDistance} from './geo.js';
 // Groups of names in the menu, and how many labels fit on the screen.
 export const GROUPS = {peak: ['Szczyty', ['peak']], saddle: ['Przełęcze', ['saddle']], ridge: ['Granie i ściany', ['ridge', 'cliff']], lake: ['Stawy', ['lake']],
   water: ['Wodospady i źródła', ['waterfall', 'spring']], valley: ['Doliny', ['valley']], clearing: ['Polany i miejsca', ['clearing']], cave: ['Jaskinie', ['cave']],
-  hut: ['Schroniska', ['hut']], village: ['Miejscowości', ['village']], sight: ['Widoki i muzea', ['viewpoint', 'museum']]};
+  hut: ['Schroniska', ['hut']], village: ['Miejscowości', ['village']], lift: ['Kolejki', ['lift']], sight: ['Widoki i zabytki', ['viewpoint', 'museum', 'landmark']]};
 export const AMOUNT = {few: ['mało', 10, 58], some: ['średnio', 28, 30], many: ['dużo', 80, 21]};
 
 // [label priority, how far the label stays visible]
 const RANK = {peak: [5, 14000], lake: [5, 9000], hut: [6, 9000], saddle: [3, 3500], waterfall: [4, 3000],
   valley: [4, 9000], village: [3, 9000], cave: [1.5, 1200], spring: [1, 600], cliff: [1.5, 1500],
-  ridge: [2, 3500], viewpoint: [1, 1200], museum: [1, 1500], clearing: [2, 2000]};
+  ridge: [2, 3500], viewpoint: [1, 1200], museum: [1, 1500], clearing: [2, 2000], lift: [2, 3500], landmark: [2, 2500]};
 const fold = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l');
-const metres = d => d < 950 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -21,10 +20,14 @@ const el = (tag, cls, text) => {
   return node;
 };
 
-export function createPlaces({places, valleys, trails, terrain, camera, controls, dom}) {
+export function createPlaces({places, valleys, trails, marks, terrain, camera, controls, dom}) {
   // Important summits come first: named in Wikipedia and high.
   for (const p of places) {
     p.r = (RANK[p.k]?.[0] || 1) + (p.d ? 2 : 0) + (p.k === 'peak' ? Math.max(0, p.e - 1800) / 400 : 0);
+  }
+  // A name hangs over the cross or the tower that stands there, not in front of it.
+  for (const {p: at} of marks) {
+    if (at) for (const p of places) if (Math.hypot(p.x - at[0] / 10, p.y - at[1] / 10) < 25) p.up = Math.max(p.up || 0, at[3] / 10);
   }
   const height = terrain.height, top = terrain.top, pool = [], v = new T.Vector3();
   let visible = [], panels = [], selected = null, shown = new Set(), amount = AMOUNT.some;
@@ -40,6 +43,7 @@ export function createPlaces({places, valleys, trails, terrain, camera, controls
   // A few times per second: choose which names to show.
   function refresh() {
     const x = camera.position.x, n = -camera.position.z;
+    if (!shown.size) return void (visible = []);
     visible = places.map(p => [p, Math.hypot(p.x - x, p.y - n)])
       .filter(([p, d]) => shown.has(p.k) && d < (RANK[p.k]?.[1] || 1000) * (p.d ? 1.4 : 1) * (amount === AMOUNT.many ? 1.6 : 1))
       .map(([p, d]) => [p, p.r / (600 + d)])
@@ -55,7 +59,7 @@ export function createPlaces({places, valleys, trails, terrain, camera, controls
     const w = innerWidth, h = innerHeight, kept = [controls.outline(), ...panels].filter(Boolean);
     for (const p of visible) {
       if (used >= amount[1]) break;
-      v.set(p.x, top(p.x, p.y) + 12, -p.y).project(camera);
+      v.set(p.x, top(p.x, p.y) + 12 + (p.up || 0), -p.y).project(camera);
       if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || (1 - v.y) * h / 2 < 100) continue;
       const sx = (v.x + 1) * w / 2, sy = (1 - v.y) * h / 2, half = 14 + p.n.length * 3.6;
       // Names cover neither the animal or the hiker nor the panels.
@@ -104,49 +108,51 @@ export function createPlaces({places, valleys, trails, terrain, camera, controls
     return {title: near[0] ? `okolice: ${near[0][0].n}` : 'bez nazwy', valley};
   }
 
-  function card(title, lines, extra) {
+  const link = (cls, text, href) => Object.assign(el('a', cls, text), {href, target: '_blank', rel: 'noreferrer'});
+  // A photograph from Wikimedia Commons with its author and licence.
+  function photograph([file, w, h, author, licence]) {
+    const name = encodeURIComponent(file), figure = el('figure'), img = el('img');
+    img.alt = '';
+    img.style.aspectRatio = Math.max(.9, Math.min(2.2, w / h));
+    img.onerror = () => figure.remove();
+    img.src = `https://commons.wikimedia.org/wiki/Special:FilePath/${name}?width=500`;
+    figure.append(img, link('', ['fot.', author, '·', licence].filter(Boolean).join(' '), `https://commons.wikimedia.org/wiki/File:${name}`));
+    return figure;
+  }
+
+  // The card shares its panel with the search field; extra: what goes below the text, photo: what goes above it.
+  function card(title, lines, extra, photo) {
+    dom.results.replaceChildren();
     dom.card.replaceChildren();
     const close = el('button', 'close', '×');
     close.setAttribute('aria-label', 'Zamknij');
-    close.onclick = () => { dom.card.hidden = true; selected = null; };
+    close.onclick = hide;
+    if (photo) dom.card.append(photo);
     dom.card.append(close, el('h2', '', title));
     for (const [cls, text] of lines) if (text) dom.card.append(el('p', cls, text));
     if (extra) dom.card.append(extra);
     dom.card.hidden = false;
+    dom.card.scrollTop = 0;
   }
+  function hide() { dom.card.hidden = true; selected = null; }
 
   function show(p, at) {
     selected = p || null;
     const x = at ? at.x : p.x, n = at ? at.n : p.y;
     const found = p ? {title: p.n, place: p, valley: around(x, n).valley} : identify(x, n);
-    const item = found.place, {first} = around(x, n), h = Math.round(item ? item.e : height(x, n));
-    const list = el('ul');
-    for (const kind of ['peak', 'lake', 'hut', 'saddle', 'waterfall', 'clearing']) {
-      const hit = first(kind);
-      if (!hit || hit[0] === item || hit[1] > 4000) continue;
-      const row = el('li'), button = el('button', '', hit[0].n);
-      button.onclick = () => { show(hit[0]); controls.goTo(hit[0].x, hit[0].y); };
-      row.append(el('span', '', KINDS[kind]), button, el('span', '', metres(hit[1])));
-      list.append(row);
-    }
+    const item = found.place, h = Math.round(item ? item.e : height(x, n));
     const trail = trails.filter(t => t.s.some(s => lineDistance(x, n, s) < 60));
-    let link = null;
-    if (item?.wiki) {
-      link = el('a', 'wiki', 'Wikipedia →');
-      link.href = `https://pl.wikipedia.org/wiki/${encodeURIComponent(item.wiki)}`;
-      link.target = '_blank';
-      link.rel = 'noreferrer';
-    }
-    const extra = document.createDocumentFragment();
-    if (link) extra.append(link);
-    extra.append(list);
+    const extra = el('div', 'actions'), go = el('button', '', 'Przenieś');
+    go.onclick = () => { go.blur(); controls.goTo(item?.x ?? x, item?.y ?? n, ...item?.k === 'landmark' ? [50, 170] : []); };
+    extra.append(go);
+    if (item?.wiki) extra.append(link('', 'Wikipedia →', `https://pl.wikipedia.org/wiki/${encodeURIComponent(item.wiki)}`));
     card(found.title, [
       ['kind', [item && KINDS[item.k], `${h} m n.p.m.`, belt(h)].filter(Boolean).join(' · ')],
       ['sk', item?.sk && `po słowacku: ${item.sk}`],
       ['where', found.valley && found.valley !== found.title && found.valley],
       ['desc', item?.d],
       ['trail', trail.length && `szlak: ${[...new Set(trail.map(t => t.n || t.c))].slice(0, 3).join(' · ')}`]
-    ], extra);
+    ], extra, item?.i && photograph(item.i));
   }
 
   // The ground under a point of the screen.
@@ -164,17 +170,17 @@ export function createPlaces({places, valleys, trails, terrain, camera, controls
   dom.search.addEventListener('input', () => {
     const q = fold(dom.search.value.trim());
     dom.results.replaceChildren();
+    hide();
     if (q.length < 2) return;
-    index.filter(i => i.key.includes(q))
-      .sort((a, b) => fold(b.p.n).startsWith(q) - fold(a.p.n).startsWith(q) || b.p.r - a.p.r)
+    // Exact names first, then names with a word that begins so, the important ones before the others.
+    const rank = ({p, key}) => (fold(p.n) === q ? 100 : 0) + (` ${key}`.includes(` ${q}`) ? 50 : 0) + p.r;
+    index.filter(i => i.key.includes(q)).sort((a, b) => rank(b) - rank(a))
       .slice(0, 8).forEach(({p}) => {
         const b = el('button');
         b.append(el('b', '', p.n), el('small', '', `${KINDS[p.k]} · ${p.e} m`));
         b.onclick = () => {
-          dom.results.replaceChildren();
           dom.search.value = '';
           dom.search.blur();
-          controls.goTo(p.x, p.y);
           show(p);
         };
         dom.results.append(b);
@@ -185,7 +191,7 @@ export function createPlaces({places, valleys, trails, terrain, camera, controls
   });
 
   return {
-    refresh, place, hit, pick, show, identify, around, card,
+    refresh, place, hit, pick, show, identify, around, card, hide,
     // groups: which kinds of names to show; size: a key of AMOUNT.
     choose(groups, size) { shown = new Set(groups.flatMap(g => GROUPS[g][1])); amount = AMOUNT[size]; refresh(); }
   };

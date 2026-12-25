@@ -2,9 +2,12 @@
 """Turn the raw downloads into the files the web app loads (public/data)."""
 import glob, gzip, json, math, os
 import numpy as np
+from scipy import ndimage
 from osgeo import gdal, ogr
 from config import RAW, OUT, CRS, CELL, CHUNK, W, H, X0, Y0, X1, Y1, NX, NY
-import geo
+import geo, rivers
+import marks as marks_
+import ways as ways_
 
 gdal.UseExceptions()
 SEA = 500.0     # nothing in the box is lower; smaller values mean "no data"
@@ -71,6 +74,11 @@ def terrain():
         gdal.FillNodata(band.GetRasterBand(1), None, max(W, H), 0)
         height = band.ReadAsArray()
         height[~np.isfinite(height) | (height <= SEA)] = 800
+    # Wells in the model a few cells wide are errors (one is 150 m deep): fill them to the lowest ground around.
+    ring = np.ones((7, 7), bool)
+    ring[1:-1, 1:-1] = False
+    around = ndimage.minimum_filter(height, footprint=ring)
+    height = np.where(height < around - 8, around, height)
     return height.astype(np.float32), holes, report
 
 
@@ -154,10 +162,10 @@ def raster(shape, transform, polygons):
     return mem
 
 
-def clearings(cover):
-    """Nothing grows within 3 m of a building (class 6, canopy 0)."""
-    plans = [polygon([pts]).Buffer(3, 2) for e in geo.load('buildings') for role, pts in geo.rings(e) if role == 'outer']
-    cover[raster((H, W), (-CELL / 2, CELL, 0, -CELL / 2, 0, CELL), plans).ReadAsArray() > 0] = 6
+def clearings(cover, paved):
+    """Nothing grows within 3 m of a building or on the paved areas (class 6, canopy code 1: BUILT in terrain.js)."""
+    plans = [polygon([pts]) for pts in paved] + [polygon([pts]).Buffer(3, 2) for e in geo.load('buildings') for role, pts in geo.rings(e) if role == 'outer']
+    cover[raster((H, W), (-CELL / 2, CELL, 0, -CELL / 2, 0, CELL), plans).ReadAsArray() > 0] = 6 | 1 << 3
     return cover
 
 
@@ -203,12 +211,22 @@ def waters(height, cover):
         flows = t.get('water') in ('river', 'stream') or high - low > 1.5
         wins = d > near[at]
         near[at] = np.where(wins, d, near[at])
-        level[at] = np.where(wins, h if flows else mid, level[at])
+        if flows:
+            # Level from bank to bank: the lowest value across the river, passed on to the cells beside it.
+            across = 2 * int(np.ceil(d.max() / CELL)) + 1
+            low_ = ndimage.minimum_filter(np.where(d > 0, h, np.inf), across)
+            weight = ndimage.gaussian_filter((d > 0).astype(np.float32), 2)
+            smooth = ndimage.gaussian_filter(np.where(d > 0, low_, 0), 2) / np.maximum(weight, 1e-6)
+            mid = smooth[tuple(ndimage.distance_transform_edt(d <= 0, return_distances=False, return_indices=True))]
+        level[at] = np.where(wins, mid, level[at])
         lake[at] = np.where(wins, not flows, lake[at])
     wet = near > 0
     bank = lake & (near <= 0) & (near > -5)
     height[wet] = level[wet]
     height[bank] = np.clip(height, level - .3 * near, level - .8 * near + .1)[bank]
+    shore = ~lake & (near <= 0) & (near > -10)
+    # The bank starts as gently as the bed ends, so that the shore stays on its mapped line.
+    height[shore] = np.clip(height, level - .15 * np.maximum(near, -3), level - .25 * near + 1.8 * np.maximum(-near - 5, 0))[shore]
     rim = lake & (near <= -5) & (near > -8)
     height[rim] = np.maximum(height, level + .3)[rim]
     depth = np.where(lake, np.minimum(.3 * near, 12), np.minimum(.2 * near, .9))
@@ -266,7 +284,7 @@ def kind(t):
         return 'ridge'
     if n == 'water':
         return 'lake'
-    if t.get('place') in ('village', 'town', 'hamlet', 'isolated_dwelling'):
+    if t.get('place') in ('village', 'town', 'suburb', 'quarter', 'neighbourhood', 'hamlet', 'isolated_dwelling'):
         return 'village'
     if t.get('tourism') in ('viewpoint', 'museum'):
         return t['tourism']
@@ -274,8 +292,9 @@ def kind(t):
 
 
 def places(height, inside):
-    out, seen = [], set()
-    for e in geo.load('places'):
+    out, seen = [], {}
+    # Of two with one name the described one stays.
+    for e in sorted(geo.load('places'), key=lambda e: not {'wikipedia', 'wikidata'} & set(e.get('tags', {}))):
         t, c = e.get('tags', {}), e.get('center', e)
         if 'lon' not in c:
             continue
@@ -284,10 +303,10 @@ def places(height, inside):
             continue
         k = kind(t)
         name = t.get('name:pl') or t['name']
-        key = (k, name, round(x / 300), round(y / 300))
-        if key in seen:
+        same = seen.setdefault((k, name), [])
+        if any(math.dist(q, (x, y)) < 500 for q in same):
             continue
-        seen.add(key)
+        same.append((x, y))
         try:
             ele = float(t['ele'].replace(',', '.').split()[0])
         except (KeyError, ValueError, IndexError):
@@ -351,12 +370,27 @@ def trails():
                 for pts in [geo.line(m['geometry'])] if inside(pts)]
         if segs:
             out.append({'n': t.get('name:pl') or t.get('name', ''), 'c': colour, 's': segs})
-    return out
+    # Painted in this order: routes without a colour of their own go under the others.
+    return sorted(out, key=lambda t: t['c'] != '')
 
 
-def streams(height, cover):
-    """Streams moved sideways into the lowest line of the terrain; they widen with the length of water above."""
-    ways = [geo.line(e['geometry']) for e in geo.load('water') if e.get('tags', {}).get('waterway') and e.get('geometry')]
+def houses():
+    """Cells under a building."""
+    plans = [polygon([pts]).Buffer(1.5, 2) for e in geo.load('buildings') for role, pts in geo.rings(e) if role == 'outer']
+    return raster((H, W), (-CELL / 2, CELL, 0, -CELL / 2, 0, CELL), plans).ReadAsArray() > 0
+
+
+def streams(height, cover, roads, paved):
+    """Streams in the beds cut for them (see rivers.py); they widen with the length of water above.
+
+    Returns them, the terrain with the beds, and the bridges to be built over them."""
+    ways, open_ = [], set()                              # open_: not in a pipe under a road
+    for e in geo.load('water'):
+        t = e.get('tags', {})
+        if t.get('waterway') and e.get('geometry') and inside(geo.line(e['geometry'])):
+            if t.get('tunnel', 'no') == 'no':
+                open_.add(len(ways))
+            ways.append(geo.line(e['geometry']))
     key = lambda p: (round(p[0], 1), round(p[1], 1))
     after, length, arrivals = {}, {}, {}
     for w in ways:
@@ -375,41 +409,33 @@ def streams(height, cover):
             if not arrivals[q]:
                 todo.append(q)
     wide = lambda p: .7 + .9 * (length.get(key(p), 0) / 1000) ** .6
-
-    def ground(x, y):
-        gx, gy = np.clip(x / CELL, 0, W - 1.01), np.clip(y / CELL, 0, H - 1.01)
-        i, j = gx.astype(int), gy.astype(int)
-        a, b = gx - i, gy - j
-        return (height[j, i] * (1 - a) + height[j, i + 1] * a) * (1 - b) + (height[j + 1, i] * (1 - a) + height[j + 1, i + 1] * a) * b
-
-    out, side = [], np.arange(-7, 8.0)
-    for w in ways:
-        if not inside(w):
-            continue
-        a = np.array(w)
-        run = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(a, axis=0).T))])
-        s_ = np.linspace(0, run[-1], max(2, int(run[-1] / 7) + 1))
-        x, y = np.interp(s_, run, a[:, 0]), np.interp(s_, run, a[:, 1])
-        tx, ty = np.gradient(x), np.gradient(y)
-        n = np.maximum(np.hypot(tx, ty), 1e-6)
-        nx, ny = -ty / n, tx / n
-        z = ground(x[:, None] + nx[:, None] * side, y[:, None] + ny[:, None] * side) + .012 * side ** 2
-        off = side[z.argmin(1)]
-        pad = np.pad(off, 2, mode='edge')
-        off = np.convolve(pad, np.ones(5) / 5, 'valid')
-        x, y = x + nx * off, y + ny * off
-        # Lakes and wide rivers have a surface of their own.
-        i, j = np.clip(np.round(x / CELL), 0, W - 1).astype(int), np.clip(np.round(y / CELL), 0, H - 1).astype(int)
-        dry = cover[j, i] & 7 != 7
-        w0, w1, start = wide(w[0]), wide(w[-1]), 0
-        for k in range(1, len(x) + 1):
-            if k == len(x) or dry[k] != dry[start]:
-                a0, a1 = max(0, start - 1), min(len(x), k + 1)
-                if dry[start] and a1 - a0 > 1:
-                    f = lambda m: round((w0 + (w1 - w0) * m / (len(x) - 1)) * 10)
-                    out.append({'w': [f(a0), f(a1 - 1)], 'p': coded(simplify(list(zip(x[a0:a1].tolist(), y[a0:a1].tolist())), .5))})
-                start = k
-    return out
+    ends = [(wide(w[0]), wide(w[-1]), sum(map(math.dist, w, w[1:])) or 1) for w in ways]
+    width_at = lambda k, at: ends[k][0] + (ends[k][1] - ends[k][0]) * min(1, at / ends[k][2])
+    built, area_ = houses(), rivers.drainage(height)
+    gates, bridges, spans = ways_.meet(ways, open_, width_at, roads, area_, built)
+    out, cuts = [], []
+    for k, x, y, level, wet, pipe in rivers.route(ways, open_, length, height, cover, area_, gates, built, paved):
+        width = np.linspace(wide(ways[k][0]), wide(ways[k][-1]), len(x))
+        # Lakes and wide rivers have a bed and a surface of their own; in a pipe there is nothing to see.
+        gone = wet + 2 * pipe
+        start = 0
+        for m in range(1, len(x) + 1):
+            if m == len(x) or gone[m] != gone[start]:
+                # Reach into the lake, but not into the pipe.
+                a0, a1 = max(0, start - 1), min(len(x), m + 1)
+                a0, a1 = start if pipe[a0] else a0, m if pipe[a1 - 1] else a1
+                if not gone[start] and a1 - a0 > 1:
+                    cuts.append([v[a0:a1] for v in (x, y, level, width / 2)])
+                    line = list(zip((x[a0:a1] * CELL).tolist(), (y[a0:a1] * CELL).tolist()))
+                    out.append({'w': [round(width[q] * 10) for q in (a0, a1 - 1)], 'p': coded(simplify(line, .5))})
+                start = m
+    # Roads keep their ground, except under their bridges.
+    firm = paved.copy()
+    for x, y, r in spans:
+        j, i = np.ogrid[max(0, int((y - r) / CELL)):int((y + r) / CELL) + 2, max(0, int((x - r) / CELL)):int((x + r) / CELL) + 2]
+        part = firm[j[0, 0]:j[-1, 0] + 1, i[0, 0]:i[0, -1] + 1]
+        part[(np.hypot(i * CELL - x, j * CELL - y) < r)[:part.shape[0], :part.shape[1]]] = False
+    return out, rivers.beds(cuts, height, cover, firm), bridges
 
 
 # ---- buildings -----------------------------------------------------------------
@@ -472,6 +498,9 @@ def buildings():
         hut = t.get('tourism') in ('alpine_hut', 'wilderness_hut')
         if use in ('ruins', 'construction', 'no'):
             continue
+        # Towers and run-ups of ski jumps have shapes of their own: see marks.py.
+        if t.get('man_made') in ('ski_jump', 'chimney', 'mast') or t.get('man_made') == 'tower' and t.get('tower:type') != 'bell_tower':
+            continue
         for role, pts in geo.rings(e):
             pts = [tuple(q) for q in pts[:-1]]
             if role != 'outer' or len(pts) < 3 or area(pts) < 12:
@@ -490,7 +519,7 @@ def buildings():
                 levels = 2 if hut and plan > 90 else 3 if use in BLOCK | {'hotel'} and plan > 250 else 1.6 if plan > 60 else 1
             kind_ = (HUT if hut else CHURCH if use in ('church', 'chapel') else
                      TIMBER if use in WOOD or t.get('building:material') == 'wood' else
-                     FLAT if t.get('roof:shape') == 'flat' or (use in BLOCK and plan > 400) or levels > 4 or plan > 1500 else HOUSE)
+                     FLAT if t.get('roof:shape') == 'flat' or t.get('man_made') == 'observatory' or t.get('aerialway') == 'station' or 'Stanica' in t.get('name', '') or (use in BLOCK and plan > 400) or levels > 4 or plan > 1500 else HOUSE)
             tall = 2.4 if kind_ == TIMBER and plan < 80 else 6 if kind_ == CHURCH and plan > 80 else 2.8 * levels
             c, s_ = math.cos(angle), math.sin(angle)
             parts = boxes(turned(angle))
@@ -518,17 +547,40 @@ def dump(name, data):
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
 
 
+def ground(height):
+    """Height at any point or points (metres from the grid origin)."""
+    def at(x, y):
+        z = rivers.sample(height, np.atleast_1d(x) / CELL, np.atleast_1d(y) / CELL)
+        return z if np.ndim(x) else float(z[0])
+    return at
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     height, holes, report = terrain()
-    height, cover = waters(height, clearings(cover_grid() | canopy_grid() << 3))
+    cover = cover_grid() | canopy_grid() << 3
+    roads, areas = ways_.roads(cover, inside)
+    height, paved = ways_.shelves(height, roads)
+    height, cover = waters(height, clearings(cover, sum(areas.values(), [])))
+    banks = height.copy()                                # bridges end at the height of the road before the bed was cut
+    water, height, bridges = streams(height, cover, roads, paved)
     write_tiles(height, cover)
+    dump('roads.json', ways_.packed(roads + bridges, areas, ground(banks), simplify, coded))
+    lifts = ways_.lifts(ground(height), inside)
+    dump('lifts.json', lifts)
     p = places(height, holes)
+    # A named cable car or chair lift is a place too: its label hangs in the middle.
+    for q in lifts:
+        if q['n'] and q['k'] != 'drag_lift':
+            x, y = ((q['s'][0][k] + q['s'][-1][k]) / 20 for k in (0, 1))
+            p.append({'n': q['n'], 'k': 'lift', 'x': round(x), 'y': round(y), 'e': round(q['s'][-1][2] / 10)})
+    p += marks_.landmarks(ground(height), p)
+    dump('marks.json', marks_.marks(ground(height), [r['p'] for r in roads]))
     dump('places.json', p)
     dump('valleys.json', valleys())
     t = trails()
     dump('trails.json', t)
-    dump('streams.json', streams(height, cover))
+    dump('streams.json', water)
     count = buildings()
     meta = {'cell': CELL, 'chunk': CHUNK, 'nx': NX, 'ny': NY, 'coarse': COARSE, 'x0': X0, 'y0': Y0,
             'min': float(height.min()), 'max': float(height.max()), **report}

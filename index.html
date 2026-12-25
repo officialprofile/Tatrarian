@@ -12,51 +12,108 @@
   <div id="labels"></div>
   <div id="loading" role="status">Wczytywanie Tatr…</div>
 
-  <div id="top">
-    <div id="finder">
-      <input id="search" type="search" placeholder="Szukaj miejsca" autocomplete="off" aria-label="Szukaj miejsca">
-      <div id="results"></div>
-    </div>
+  <svg id="compass" viewBox="-50 -50 100 100" role="img" aria-label="Kompas">
+    <g id="rose">
+      <path d="M0-46v7M0 39v7M-46 0h7M39 0h7"/>
+      <path class="north" d="M0-19 6 3H-6z"/><path class="south" d="M0 25 6 3H-6z"/>
+      <text y="-23">N</text><text x="30" y="6">E</text><text y="36">S</text><text x="-29" y="6">W</text>
+    </g>
+  </svg>
+
+  <div id="finder">
+    <input id="search" type="search" placeholder="Szukaj miejsca" autocomplete="off" aria-label="Szukaj miejsca">
+    <div id="results"></div>
+    <article id="card" hidden></article>
   </div>
 
-  <aside id="card" hidden></aside>
+  <section id="info" aria-label="Informacje" hidden>
+    <button class="close" aria-label="Zamknij">×</button>
+    <h2>Tatrarian</h2>
+    <p>Wygenerowane przez Claude Opus 5.6</p>
+    <p><a href="https://github.com/officialprofile/Tatrarian" target="_blank" rel="noreferrer">github.com/officialprofile/Tatrarian</a></p>
+    <h3>Sterowanie</h3>
+    <dl>
+      <dt><kbd>W</kbd> <kbd>S</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>naprzód, wstecz</dd>
+      <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>w bok (orzeł: skręt)</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>skręt</dd>
+      <dt><kbd>Shift</kbd></dt><dd>szybciej</dd>
+      <dt><kbd>Spacja</kbd></dt><dd>skok (orzeł, duch: w górę)</dd>
+      <dt><kbd>E</kbd> <kbd>Q</kbd></dt><dd>w górę, w dół (orzeł, duch)</dd>
+      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>odległość kamery</dd>
+      <dt><kbd>F</kbd></dt><dd>następna postać</dd>
+      <dt><kbd>M</kbd></dt><dd>duża mapa</dd>
+      <dt><kbd>Z</kbd></dt><dd>zen: sam widok, bez paneli</dd>
+      <dt><kbd>Esc</kbd></dt><dd>zamknij okna</dd>
+      <dt>przeciągnięcie</dt><dd>rozglądanie się, na dużej mapie przesuwanie</dd>
+      <dt>kółko myszy</dt><dd>przybliżenie widoku lub mapy</dd>
+      <dt>kliknięcie</dt><dd>nazwa miejsca, zwierzęcia, kwiatu; na dużej mapie podróż</dd>
+    </dl>
+    <h3>Źródła danych</h3>
+    <ul>
+      <li>Teren, Polska: <a href="https://www.geoportal.gov.pl" target="_blank" rel="noreferrer">GUGiK, numeryczny model terenu</a></li>
+      <li>Teren, Słowacja: <a href="https://www.gku.sk" target="_blank" rel="noreferrer">ÚGKK SR, DMR 5.0</a> (CC BY 4.0)</li>
+      <li>Szlaki, drogi, kolejki, potoki, budynki, nazwy: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> (ODbL)</li>
+      <li>Wysokość drzew: <a href="https://registry.opendata.aws/dataforgood-fb-forests/" target="_blank" rel="noreferrer">Meta / WRI</a> (CC BY 4.0)</li>
+      <li>Opisy miejsc: <a href="https://pl.wikipedia.org" target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0)</li>
+      <li>Zdjęcia: <a href="https://commons.wikimedia.org" target="_blank" rel="noreferrer">Wikimedia Commons</a> (autor i licencja przy zdjęciu)</li>
+      <li>Obecna pogoda: <a href="https://open-meteo.com" target="_blank" rel="noreferrer">Open-Meteo</a> (CC BY 4.0)</li>
+    </ul>
+  </section>
 
   <div id="tools">
-    <div id="modes" role="group" aria-label="Kim jesteś">
-      <button id="fox" aria-pressed="false">Lis</button>
-      <button id="eagle" aria-pressed="true">Orzeł</button>
-      <button id="hiker" aria-pressed="false">Turysta</button>
-      <button id="ghost" aria-pressed="false">Duch</button>
+    <button id="who" class="opens" aria-expanded="false" aria-controls="modes">Orzeł</button>
+    <div class="pair">
+      <button id="names" class="opens" aria-expanded="false" aria-controls="nameMenu">Miejsca</button>
+      <button id="eye" class="icon" aria-pressed="true" aria-label="Widoczność miejsc"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="on"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></g><g class="off"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20 20 4"/></g></svg></button>
     </div>
-    <button id="names" aria-pressed="true" aria-expanded="false" aria-controls="nameMenu">Nazwy</button>
-    <button id="trails" aria-pressed="true">Szlaki</button>
-    <button id="sound" aria-pressed="false">Dźwięk</button>
-    <select id="month" aria-label="Miesiąc"></select>
+    <div class="pair">
+      <button id="trails" class="opens" aria-expanded="false" aria-controls="trailMenu">Szlaki</button>
+      <button id="trailEye" class="icon" aria-pressed="true" aria-label="Widoczność szlaków"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="on"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></g><g class="off"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20 20 4"/></g></svg></button>
+    </div>
+    <button id="zen">Zen</button>
+    <button id="about" class="icon" aria-label="Informacje" aria-expanded="false" aria-controls="info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.1"/></svg></button>
+  </div>
+
+  <div id="modes" role="group" aria-label="Postać" hidden>
+    <button id="fox" aria-pressed="false">Lis</button>
+    <button id="eagle" aria-pressed="true">Orzeł</button>
+    <button id="hiker" aria-pressed="false">Turysta</button>
+    <button id="ghost" aria-pressed="false">Duch</button>
   </div>
 
   <div id="nameMenu" hidden>
-    <div id="amount" role="radiogroup" aria-label="Ile nazw"></div>
-    <div id="groups" role="group" aria-label="Rodzaje nazw"></div>
+    <div id="amount" role="radiogroup" aria-label="Ile miejsc"></div>
+    <div id="groups" role="group" aria-label="Rodzaje miejsc"></div>
+  </div>
+
+  <div id="trailMenu" role="radiogroup" aria-label="Kolory szlaków" hidden>
+    <button id="fading" role="radio" aria-checked="true">zanikające z bliska</button>
+    <button id="steady" role="radio" aria-checked="false">stałe</button>
+  </div>
+
+  <div id="camp" role="group" aria-label="Biwak" hidden>
+    <button id="fire" aria-pressed="false">Ognisko</button>
+    <button id="tent" aria-pressed="false">Namiot</button>
+    <button id="torch" aria-pressed="false">Czołówka</button>
   </div>
 
   <div id="skyPanel">
     <div id="dial"></div>
     <button id="flow" aria-label="Upływ czasu i zmiany pogody" aria-pressed="true"></button>
     <div id="weather" role="group" aria-label="Pogoda"></div>
+    <button id="now">Teraz w Tatrach</button>
+    <div id="season">
+      <select id="month" aria-label="Miesiąc"></select>
+      <button id="sound" class="icon" aria-pressed="false" aria-label="Dźwięk"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="on"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></g><g class="off"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/></g></svg></button>
+    </div>
   </div>
 
   <button id="forward" aria-label="Naprzód">▲</button>
+  <button id="zenEnd" class="icon" aria-label="Zakończ zen">×</button>
   <div id="mapBox">
     <canvas id="map" tabindex="0"></canvas>
     <button id="mapClose" aria-label="Zmniejsz mapę">×</button>
   </div>
-  <footer>
-    Teren: <a href="https://www.geoportal.gov.pl" target="_blank" rel="noreferrer">GUGiK</a>,
-    <a href="https://www.gku.sk" target="_blank" rel="noreferrer">ÚGKK SR</a> (CC BY 4.0) ·
-    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> ·
-    Drzewa: <a href="https://registry.opendata.aws/dataforgood-fb-forests/" target="_blank" rel="noreferrer">Meta / WRI</a> (CC BY 4.0) ·
-    Opisy: Wikipedia (CC BY-SA 4.0)
-  </footer>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

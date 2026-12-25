@@ -79,7 +79,8 @@ export function shadingUniforms() {
   lit.needsUpdate = true;
   const [grain, slopes] = grainTextures();
   return {grain: {value: grain}, slopes: {value: slopes}, shade: {value: lit}, extent: {value: new T.Vector2(1, 1)},
-    wind: {value: 1}, body: {value: new T.Vector3()}, peek: {value: new T.Vector4()}, rain: {value: 0}, ripple: {value: 0}};
+    wind: {value: 1}, body: {value: new T.Vector3()}, peek: {value: new T.Vector4()}, rain: {value: 0}, ripple: {value: 0},
+    fire: {value: new T.Vector4()}, lamp: {value: new T.Vector4()}, beam: {value: new T.Vector3(0, 0, -1)}, sight: {value: new T.Vector4(1, 1, 1, 1)}, camp: {value: [new T.Vector4(), new T.Vector4()]}};
 }
 
 export const LIGHT = `
@@ -94,8 +95,7 @@ export const LIGHT = `
     base = mix(base, base * vec3(1.75, .95, .55), autumn * mix(.3, 1., smoothstep(1250., 1700., y)));
     return mix(base, dot(base, vec3(.35, .5, .15)) * vec3(1.55, 1.24, .76), dry * .85);
   }
-  // Light of the sky and of the ground around: less blue than the sky itself.
-  vec3 ambient(){ return mix(skyColor, vec3(dot(skyColor, vec3(.34))) * vec3(1.05, 1., .92), .5); }`;
+`;
 
 // Positions relative to the camera: 32-bit floats are too coarse 30 km from the origin.
 export const PROJECT = `
@@ -115,6 +115,20 @@ export const CEILING = `
   }`;
 
 export const AIR = `${CEILING}
+  // A campfire and a head torch: where they are in front of the camera, and how strong. sight: tangents of half
+  // the field of view and the size of the picture, from which every pixel knows its own place.
+  uniform vec4 fire, lamp, sight; uniform vec3 beam; float shone = 0.;
+  vec3 lamps(){
+    if (fire.w + lamp.w <= 0.) return vec3(0.);
+    float z = 1. / gl_FragCoord.w;
+    vec3 p = vec3((gl_FragCoord.xy / sight.zw * 2. - 1.) * sight.xy * z, -z), n = normalize(cross(dFdx(p), dFdy(p)) + vec3(0., 0., 1e-9)), light = vec3(0.);
+    if (fire.w > 0.) { vec3 v = fire.xyz - p; float d = length(v); light += vec3(1., .42, .13) * fire.w * (.3 + .7 * max(dot(n, v) / d, 0.)) / (.5 + d * d * .16); }
+    if (lamp.w > 0.) { vec3 v = p - lamp.xyz; float d = length(v), c = dot(v / d, beam); light += vec3(1., .97, .9) * lamp.w * (smoothstep(.8, .985, c) + .05 * smoothstep(.3, .9, c)) * (.35 + .65 * max(-dot(n, v) / d, 0.)) / (1. + d * d * .006); }
+    shone = light.r;
+    return light;
+  }
+  // Light of the sky and of the ground around (less blue than the sky itself), and of the lamps.
+  vec3 ambient(){ return mix(skyColor, vec3(dot(skyColor, vec3(.34))) * vec3(1.05, 1., .92), .5) + lamps(); }
   // Aerial perspective, thinner higher up; in an inversion a sea of clouds fills the valleys.
   vec3 air(vec3 color, vec3 p){
     float d = distance(cameraPosition, p);
@@ -122,7 +136,7 @@ export const AIR = `${CEILING}
     color = mix(color, 1. - .45 * exp(-(color - .55) / .45), step(.55, color));
     // The eye loses colours in the dark.
     float seen = dot(color, vec3(.3, .55, .15));
-    color = mix(color, seen * vec3(.72, .92, 1.3), night * .7 * (1. - smoothstep(.08, .4, seen)));
+    color = mix(color, seen * vec3(.72, .92, 1.3), night * .7 * (1. - smoothstep(.08, .4, seen)) * (1. - smoothstep(.02, .3, shone)));
     color = mix(color * (1. + flash * 2.), fogColor, 1. - exp(-d * density * exp(-(p.y - 900.) / 2600.)));
     if (seaTop > 0.) {
       float billow = texture2D(grain, p.xz / 1400. + time * .0008).r * .7 + texture2D(grain, p.xz / 330.).r * .3;
@@ -139,8 +153,11 @@ export const AIR = `${CEILING}
 
 // Plants open up in front of the lens and in a small window around the animal; they never vanish whole.
 export const PEEK = `
-  uniform vec4 peek;
-  void thin(float hide){ if (hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard; }
+  uniform vec4 peek; varying vec2 vMelt;
+  float dither(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); }
+  // Two levels of detail share the pixels while one takes over from the other.
+  void melt(){ float q = dither(); if (q >= vMelt.x || q < vMelt.y) discard; }
+  void thin(float hide){ melt(); if (hide > dither()) discard; }
   void lens(){ thin(smoothstep(.5, .15, length(vRel))); }
   void open_(){
     float hide = smoothstep(.5, .15, length(vRel));

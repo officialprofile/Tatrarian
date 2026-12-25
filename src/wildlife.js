@@ -5,8 +5,8 @@ import {bird, shapingBird} from './bird.js';
 
 // group: how many live together; weight: how often they turn up.
 export const SPECIES = {
-  bear: {n: 'Niedźwiedź brunatny', latin: 'Ursus arctos', weight: .5, sleeps: true, group: [1, 1],
-    at: e => (e.forest || e.scrub) && e.height < 1800,
+  bear: {n: 'Niedźwiedź brunatny', latin: 'Ursus arctos', weight: 2.2, sleeps: true, group: [1, 1],
+    at: e => (e.forest || e.scrub || e.grass && e.height > 1000) && e.height < 1900,
     d: 'Największy drapieżnik Tatr. Zimę przesypia w gawrze. Spotkany: nie podchodź, nie karm, wycofaj się spokojnie.'},
   lynx: {n: 'Ryś euroazjatycki', latin: 'Lynx lynx', weight: 1.6, group: [1, 2],
     at: e => (e.forest || e.scrub || e.rock) && e.height < 1900,
@@ -109,7 +109,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
       const x = a.x + Math.sin(a.phase) * a.radius, n = a.n + Math.cos(a.phase) * a.radius;
       m.position.set(x, Math.max(terrain.height(x, n), terrain.height(a.x, a.n)) + a.alt, -n);
       // Leaning into the circle.
-      m.rotation.set(0, Math.PI - a.phase - Math.PI / 2, -.32, 'YXZ');
+      m.rotation.set(0, Math.PI - a.phase - Math.PI / 2, .32, 'YXZ');
       a.body.update(dt, {bank: .32, rate: {eagle: .5, falcon: 1.1}[a.kind] || .75, glide: {eagle: .8, falcon: .3}[a.kind] || .1});
       a.body.shade(terrain.light(x, n, m.position.y), a.spot, away, 99);
       return;

@@ -8,8 +8,8 @@ export function createSky(scene) {
   const uniforms = {
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()},
     skyColor: {value: new T.Color()}, fogColor: {value: new T.Color()},
-    zenith: {value: new T.Color()}, night: {value: 0}, time: {value: 0},
-    snowLine: {value: 9000}, autumn: {value: 0}, dry: {value: 0}, fresh: {value: 0}, trailsOn: {value: 1},
+    zenith: {value: new T.Color()}, night: {value: 0}, stars: {value: 0}, time: {value: 0},
+    snowLine: {value: 9000}, autumn: {value: 0}, dry: {value: 0}, fresh: {value: 0}, trailsOn: {value: 1}, trailsNear: {value: 0},
     clouds: {value: .2}, density: {value: .000045}, seaTop: {value: 0}, flash: {value: 0}
   };
   const dome = new T.Mesh(new T.SphereGeometry(60000, 32, 16), new T.ShaderMaterial({
@@ -17,7 +17,7 @@ export function createSky(scene) {
     vertexShader: `varying vec3 vDir; void main(){ vDir = position;
       gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }`,
     fragmentShader: `
-      uniform vec3 sunDir, sunColor, fogColor, zenith; uniform float night, time, clouds, flash, density, seaTop;
+      uniform vec3 sunDir, sunColor, fogColor, zenith; uniform float night, stars, time, clouds, flash, density, seaTop;
       uniform sampler2D grain; varying vec3 vDir;
       ${CEILING}
       float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -39,7 +39,7 @@ export function createSky(scene) {
         col = mix(col, fogColor, clamp(density * 700. - .05, 0., 1.) * (1. - smoothstep(.0, .9, d.y) * .6));
         if (seaTop > 0.) col = mix(ceiling(d), col, smoothstep(seaTop - ${LAYER}., seaTop, cameraPosition.y));
         col += flash * vec3(.55, .6, .8);
-        col += night * (1. - clouds) * step(.9985, hash(floor(d * 320.))) * step(0., d.y) * .8;
+        col += stars * (1. - clouds) * step(.9985, hash(floor(d * 320.))) * step(0., d.y) * .8;
         gl_FragColor = vec4(col, 1.);
         #include <colorspace_fragment>
       }`
@@ -52,18 +52,20 @@ export function createSky(scene) {
   function set(hour, month, weather, under = 0) {
     const [e, up, north] = sunDirection(hour, month), dim = lerp(weather.dim, .93, under);
     uniforms.sunDir.value.set(e, up, -north).normalize();
-    const day = smoothstep(up, -.12, .18), low = 1 - smoothstep(up, .02, .42);
+    // Civil twilight ends 6 degrees below the horizon (up = -.105); stars come out after it.
+    const day = smoothstep(up, -.2, .08), low = 1 - smoothstep(up, .02, .42);
     uniforms.sunColor.value.copy(mix(0xfff3dc, 0xff8a3c, low)).multiplyScalar(2.3 * smoothstep(up, -.03, .12) * (1 - dim));
-    if (up < -.12) {
+    if (up < -.1) {
       // A full moon takes over from the sun.
       uniforms.sunDir.value.set(-.45, .62, .64).normalize();
-      uniforms.sunColor.value.setRGB(.08, .108, .162).multiplyScalar(smoothstep(-up, .12, .3) * (1 - dim * .9));
+      uniforms.sunColor.value.setRGB(.08, .108, .162).multiplyScalar(smoothstep(-up, .1, .24) * (1 - dim * .9));
     }
     const grey = new T.Color(0x9aa6b2).multiplyScalar(.03 + .8 * day);
     uniforms.skyColor.value.copy(mix(0x141c30, 0x8fb6e0, day)).multiplyScalar(.75 + .15 * day).lerp(grey, dim * .45).multiplyScalar(1 + .3 * under);
     uniforms.fogColor.value.copy(mix(0x080d18, mix(0xaecbea, 0xe8a574, low * .8), day)).lerp(grey, dim).multiplyScalar(1 - .22 * under);
     uniforms.zenith.value.copy(mix(0x02040c, 0x2a66b8, day)).lerp(grey, dim);
     uniforms.night.value = 1 - day;
+    uniforms.stars.value = smoothstep(-up, .11, .24);
     uniforms.clouds.value = lerp(weather.clouds, 1, under);
     uniforms.density.value = .000045 * lerp(weather.haze, 5, under);
     uniforms.seaTop.value = weather.sea > 620 ? weather.sea : 0;

@@ -45,11 +45,15 @@ export function lineDistance(x, n, points) {
   return best;
 }
 
-// Sun direction as [east, up, north] for local solar time at latitude 49.2 N.
+// Sun direction as [east, up, north] at 49.2 N, 20 E for the time shown by the clocks there
+// in the middle of the month (summer time from April to October).
 export function sunDirection(hour, month) {
-  const rad = Math.PI / 180, lat = 49.2 * rad;
-  const dec = 23.44 * rad * Math.sin(2 * Math.PI * (month * 30.4 - 15 - 80) / 365);
-  const h = (hour - 12) * 15 * rad;
+  const rad = Math.PI / 180, lat = 49.2 * rad, day = month * 30.4 - 15;
+  const g = (357.5 + .9856 * day) * rad, long = (280.5 + .9856 * day) * rad + 1.915 * rad * Math.sin(g);
+  const dec = Math.asin(Math.sin(23.44 * rad) * Math.sin(long));
+  // The sundial is ahead of or behind the clock by up to a quarter of an hour.
+  const dial = (9.87 * Math.sin(2 * long) - 7.66 * Math.sin(g)) / 60;
+  const h = (hour - (month > 3 && month < 11 ? 1 : 0) + (20 - 15) / 15 + dial - 12) * 15 * rad;
   return [
     -Math.cos(dec) * Math.sin(h),
     Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(h),
@@ -78,5 +82,6 @@ export function hitTerrain(height, origin, dir, far = 25000) {
 export const KINDS = {
   peak: 'szczyt', saddle: 'przełęcz', valley: 'dolina', lake: 'staw', waterfall: 'wodospad',
   hut: 'schronisko', cave: 'jaskinia', spring: 'źródło', cliff: 'ściana', ridge: 'grań',
-  village: 'miejscowość', viewpoint: 'punkt widokowy', museum: 'muzeum', clearing: 'polana / miejsce'
+  village: 'miejscowość', viewpoint: 'punkt widokowy', museum: 'muzeum', clearing: 'polana / miejsce', lift: 'kolej linowa',
+  landmark: 'ciekawe miejsce'
 };

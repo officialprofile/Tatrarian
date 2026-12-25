@@ -1,5 +1,5 @@
 // Plants, stones and houses live in square patches that are filled once, ahead of
-// the camera. Every instance grows in and out by its own distance, so nothing pops.
+// the camera. Every instance appears and changes its level of detail at its own distance.
 import * as T from 'three';
 import {LIGHT, AIR, ROCK, PROJECT, PEEK} from './shading.js';
 
@@ -16,14 +16,22 @@ export function noise(x, n, length) {
 }
 
 // slot: position and size in metres; look: turn, lean x, lean z, seed.
-// range: grows in between x and y metres from the camera, shrinks away between z and w.
+// range: the level is shown from x-y to z-w metres from the camera. Levels melt into each other pixel by
+// pixel, always at full size; only the last one (soft > 0) shrinks away over `soft` metres.
+const MELT = .1, NEAR = 100;
+// Slow machines (reach < 1) shorten only what lies beyond NEAR metres.
+const shown = (d, reach) => d < NEAR ? d : NEAR + (d - NEAR) * reach;
 export const INSTANCE = `
   attribute vec4 slot, look, more;
-  uniform vec4 range; uniform float soft, reach;
+  uniform vec4 range, camp[2]; uniform float soft, reach;
+  varying vec2 vMelt;
   float presence(){
-    float d = distance(cameraPosition, slot.xyz) / reach, seed = fract(look.w * 7.31);
-    float a = d - mix(range.x, range.y, seed), b = mix(range.z, range.w, seed) - d;
-    return soft > 0. ? clamp(min(range.y > 0. ? a / soft : 1., b / soft), 0., 1.) : step(0., a) * step(0., b);
+    // Nothing grows under the campfire or the tent.
+    if (distance(slot.xz, camp[0].xz) < camp[0].w || distance(slot.xz, camp[1].xz) < camp[1].w) { vMelt = vec2(0.); return 0.; }
+    float d = distance(cameraPosition, slot.xyz), seed = fract(look.w * 7.31), a = mix(range.x, range.y, seed), b = mix(range.z, range.w, seed);
+    d = d < ${NEAR}. ? d : ${NEAR}. + (d - ${NEAR}.) / reach;
+    vMelt = vec2(a > 0. ? smoothstep(a * ${1 - MELT}, a * ${1 + MELT}, d) : 1., soft > 0. ? 0. : smoothstep(b * ${1 - MELT}, b * ${1 + MELT}, d));
+    return vMelt.x > 0. && vMelt.y < 1. ? soft > 0. ? clamp((b - d) / soft, 0., 1.) : 1. : 0.;
   }
   vec3 turned(vec3 v){ float c = cos(look.x), s = sin(look.x); return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s); }`;
 
@@ -35,10 +43,23 @@ export function material(uniforms, {range, soft = 0, vertex, fragment, side = T.
     fragmentShader: `${LIGHT} ${AIR} ${ROCK} ${PEEK}\n${fragment}`});
 }
 
+// Those that are visible from furthest away come first, so that a distant patch draws only its beginning.
+const BINS = 32, order = seed => BINS - 1 - Math.floor(seed * 7.31 % 1 * BINS);
+function sorted({slot, look, more, count}) {
+  const at = new Uint32Array(BINS + 1), out = [slot, look, more].map(a => a && new Float32Array(count * 4));
+  for (let k = 0; k < count; k++) at[order(look[k * 4 + 3]) + 1]++;
+  for (let b = 0; b < BINS; b++) at[b + 1] += at[b];
+  for (let k = 0; k < count; k++) {
+    const to = at[order(look[k * 4 + 3])]++;
+    [slot, look, more].forEach((a, m) => { if (a) for (let c = 0; c < 4; c++) out[m][to * 4 + c] = a[k * 4 + c]; });
+  }
+  return {slot: out[0], look: out[1], more: out[2]};
+}
+
 // levels: [{geometry, material, from, to}]; fill(pi, pn, size) returns {slot, look, count}
 // and, for houses, more: four further numbers per instance.
 export function createPatches(scene, terrain, {size, levels, fill, margin = 10}) {
-  const live = new Map(), radius = Math.max(...levels.map(l => l.to)), across = terrain.size / size;
+  const live = new Map(), radius = Math.max(...levels.map(l => l.to)) * (1 + MELT), across = terrain.size / size;
   let queue = [], last = {x: 1e9, n: 1e9, reach: 0};
 
   function drop(key, p) {
@@ -48,11 +69,11 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
 
   function build(i, j) {
     const ci = Math.floor(i / across), cj = Math.floor(j / across), fine = terrain.fine(ci, cj);
-    const {slot, look, more, count} = fill(i, j, size), meshes = [];
+    const filled = fill(i, j, size), {count} = filled, {slot, look, more} = sorted(filled), meshes = [];
     if (count) {
       let lo = Infinity, hi = -Infinity;
       for (let k = 1; k < count * 4; k += 4) { lo = Math.min(lo, slot[k]); hi = Math.max(hi, slot[k]); }
-      const a = new T.InstancedBufferAttribute(slot.slice(0, count * 4), 4), b = new T.InstancedBufferAttribute(look.slice(0, count * 4), 4);
+      const a = new T.InstancedBufferAttribute(slot, 4), b = new T.InstancedBufferAttribute(look, 4);
       const ball = new T.Sphere(new T.Vector3((i + .5) * size, (lo + hi) / 2, -(j + .5) * size),
         Math.hypot(size / 2, size / 2, (hi - lo) / 2) + margin);
       for (const l of levels) {
@@ -70,7 +91,7 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
         meshes.push(mesh);
       }
     }
-    return {i, j, ci, cj, fine, meshes};
+    return {i, j, ci, cj, fine, meshes, count};
   }
 
   function clear() {
@@ -81,7 +102,7 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
 
   // points: where plants are needed; returns true while patches are still missing.
   function update(points, eye, reach, until) {
-    const p0 = points[0], r = radius * reach, max = [terrain.width / size, terrain.depth / size];
+    const p0 = points[0], r = shown(radius, reach), max = [terrain.width / size, terrain.depth / size];
     const away = (i, j, p) => Math.hypot(Math.max(i * size - p.x, 0, p.x - (i + 1) * size), Math.max(j * size - p.n, 0, p.n - (j + 1) * size));
     const near = (i, j) => Math.min(...points.map(p => away(i, j, p)));
     if (queue.length || points.length > 1 || reach !== last.reach || Math.hypot(p0.x - last.x, p0.n - last.n) > size / 6 || terrain.grown !== last.grown) {
@@ -110,7 +131,12 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
       if (!p.meshes.length) continue;
       const close = away(p.i, p.j, {x: eye.x, n: -eye.z}), ball = p.meshes[0].geometry.boundingSphere;
       const low = Math.max(close, ball.center.distanceTo(eye) - ball.radius), high = low + ball.radius * 2;
-      p.meshes.forEach((m, k) => { m.visible = low < levels[k].to * reach && high > levels[k].from * reach; });
+      p.meshes.forEach((m, k) => {
+        const {from, to, material: {uniforms: {range: {value: r}}}} = levels[k], first = shown(r.z * (1 + MELT), reach), last = shown(to * (1 + MELT), reach);
+        m.visible = low < last && high > shown(from * (1 - MELT), reach);
+        // One bin more than the share of instances that reach this far.
+        m.geometry.instanceCount = Math.min(p.count, Math.ceil(p.count * (Math.min(1, (last - low) / (last - first)) + 2 / BINS)));
+      });
     }
     return queue.length > 0;
   }

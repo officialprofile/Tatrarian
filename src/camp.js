@@ -1,0 +1,234 @@
+// After sunset the hiker can make camp: a fire, a tent and a head torch.
+import * as T from 'three';
+import {LIGHT, AIR, PROJECT} from './shading.js';
+import {Solid, solidMaterial} from './solid.js';
+
+const {sin, cos, PI, hypot, max, min, abs} = Math, TAU = PI * 2;
+const BARK = [.085, .058, .038], CUT = [.34, .23, .12], ASH = [.12, .115, .11], STONE = [.2, .195, .185], CLOTH = [.62, .2, .025], PANEL = [.3, .1, .02], DOOR = [.16, .12, .07], POLE = [.25, .26, .27];
+const ROOM = {fire: .75, tent: 1.75};
+
+const glowing = {transparent: true, depthWrite: false, blending: T.AdditiveBlending};
+const flameVertex = `${PROJECT} attribute vec3 card; uniform vec3 at; uniform float heat; varying vec3 vCard, vWorld;
+  void main(){
+    // Three sheets that turn towards the camera.
+    vec3 to = at - cameraPosition; vec2 side = normalize(vec2(-to.z, to.x));
+    float turn = card.z * 1.05, c = cos(turn), s = sin(turn); side = mat2(c, s, -s, c) * side;
+    vec3 p = at + vec3(side.x, 0., side.y) * card.x * .52 + vec3(0., card.y * 1.35 * heat - .02, 0.);
+    vCard = card; vWorld = p; gl_Position = project(p);
+  }`;
+const flameFragment = `uniform sampler2D grain; uniform float time, heat, wind; varying vec3 vCard, vWorld;
+  void main(){
+    float y = vCard.y, x = vCard.x + (texture2D(grain, vec2(time * .11 + vCard.z * .37, y * .1 - time * .45)).r - .5) * 1.5 * y + wind * .12 * y * y;
+    float tongues = texture2D(grain, vec2(x * .13 + vCard.z * .31, y * .13 - time * .62)).r * .65 + texture2D(grain, vec2(x * .3 - vCard.z * .17, y * .24 - time * 1.05)).b * .5;
+    float shape = (1. - abs(x) / mix(.72, .18, y)) * smoothstep(0., .08, y) * (1.12 - y) - smoothstep(.72, 1., y) * .9, f = shape * 1.35 + (tongues - .62) * (.7 + 1.3 * y);
+    float body = smoothstep(.12, .5, f), core = smoothstep(.45, 1.05, f);
+    vec3 c = mix(vec3(.9, .13, .01), mix(vec3(1., .42, .05), vec3(1., .82, .42), core), smoothstep(.15, .6, f));
+    gl_FragColor = vec4(c * body * heat * .85, 1.);
+    #include <colorspace_fragment>
+  }`;
+const sparkVertex = `${PROJECT} attribute vec4 seed; uniform vec3 at; uniform float time, wind, heat, pixels; varying float vGlow;
+  void main(){
+    float k = fract(time * (.22 + .3 * seed.x) + seed.y), a = seed.z * 6.283 + time * (seed.w - .5) * 2.;
+    vec3 p = at + vec3(cos(a) * (.1 + .5 * k * seed.w) + wind * .7 * k * k, .25 + k * (1.6 + 2.6 * seed.x), sin(a) * (.1 + .5 * k * seed.w));
+    vGlow = heat * (1. - k) * step(.45, fract(seed.w * 9.7 + floor(time * (.22 + .3 * seed.x) + seed.y) * .618));
+    gl_Position = project(p); gl_PointSize = clamp(pixels * .022 / gl_Position.w, 1.2, 9.);
+  }`;
+const sparkFragment = `varying float vGlow; void main(){ gl_FragColor = vec4(vec3(1., .5, .14) * vGlow * smoothstep(.5, .1, length(gl_PointCoord - .5)), 1.); }`;
+const smokeVertex = `${PROJECT} attribute vec4 seed; uniform vec3 at; uniform float time, wind, heat, pixels; varying float vFade; varying vec3 vWorld;
+  void main(){
+    float k = fract(time * .075 + seed.x), a = seed.z * 6.283;
+    vWorld = at + vec3(cos(a + k * 2.) * .5 * k + wind * 1.9 * k * k, 1. + 6.5 * k, sin(a + k * 2.) * .5 * k);
+    vFade = sin(PI_ * k) * heat; gl_Position = project(vWorld); gl_PointSize = min(pixels * (.35 + 2.4 * k) / gl_Position.w, 500.);
+  }`.replace('PI_', '3.1416');
+const smokeFragment = `${LIGHT} ${AIR} varying float vFade; varying vec3 vWorld;
+  void main(){
+    float a = smoothstep(.5, .05, length(gl_PointCoord - .5)) * vFade * .085 * (.4 + 1.2 * texture2D(grain, gl_PointCoord * .25 + time * .03).r);
+    gl_FragColor = vec4(air(vec3(.3, .29, .28) * (sunColor * .4 + ambient()), vWorld), 1.);
+    #include <colorspace_fragment>
+    gl_FragColor.a = a;
+  }`;
+
+function fireplace() {
+  const s = new Solid(), ball = new T.IcosahedronGeometry(1, 1).attributes.position;
+  for (let k = 0; k < 11; k++) {
+    const a = k / 11 * TAU + sin(k * 7) * .1, wide = .11 + .03 * sin(k * 5.1), tall = .085 + .025 * sin(k * 3.3), tone = STONE.map(c => c * (.8 + .3 * sin(k * 2.7) ** 2));
+    // A pebble with dents of its own.
+    const corners = Array.from({length: ball.count}, (_, i) => {
+      const x = ball.getX(i), y = ball.getY(i), z = ball.getZ(i), dent = 1 + .13 * sin(x * 4 + k * 3) * cos(z * 5 + k) + .08 * sin(y * 6 + k * 2);
+      return [sin(a) * .5 + (x * cos(a) * wide + z * sin(a) * .085) * dent, .045 + y * tall * dent, cos(a) * .5 + (z * cos(a) * .085 - x * sin(a) * wide) * dent];
+    });
+    for (let i = 0; i < corners.length; i += 3) s.quad(corners[i], corners[i + 1], corners[i + 2], corners[i + 2], tone);
+  }
+  // Ash, and logs leaning together.
+  for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, b = a + TAU / 12; s.quad([sin(a) * .47, .02, cos(a) * .47], [sin(b) * .47, .02, cos(b) * .47], [0, .045, 0], [0, .045, 0], ASH); }
+  for (let k = 0; k < 6; k++) {
+    const a = k / 6 * TAU + .3, foot = [sin(a) * .34, .05, cos(a) * .34], tip = [sin(a + .5) * -.05, .36 + .06 * sin(k * 4), cos(a + .5) * -.05];
+    s.beam(foot, tip, .075, .075, BARK);
+    s.beam(foot.map((v, i) => v - (tip[i] - v) * .012), foot, .06, .06, CUT);
+  }
+  return s.done();
+}
+
+// A tunnel of cloth over two hoops: [metres along, half the width, height].
+function tentShape() {
+  const HOOPS = [[-1.45, .55, .16], [-1.1, .84, .72], [-.45, 1.02, 1.1], [.35, 1.05, 1.16], [.95, .98, .98], [1.5, .6, .14]], N = 12, position = [], tint = [], index = [], s = new Solid();
+  const rings = [];
+  for (let i = 0; i < HOOPS.length - 1; i++) for (let m = i ? 1 : 0; m <= 4; m++) { const t = m / 4, k = t * t * (3 - 2 * t); rings.push(HOOPS[i].map((v, c) => v + (HOOPS[i + 1][c] - v) * (c ? k : t))); }
+  rings.forEach(([z, w, h], i) => {
+    for (let k = 0; k <= N; k++) {
+      const a = k / N * PI, front = z > .97, x = cos(a) * w, y = max(0, sin(a)) ** .85 * h;
+      position.push(x, y, z);
+      // A lantern inside shines through the cloth, most where it hangs.
+      tint.push(...(front ? abs(x) < .4 ? DOOR : PANEL : k < 2 || k > N - 2 ? PANEL : CLOTH), .035 + .2 * Math.exp(-((z - .1) ** 2) * 1.3 - ((y - .55) ** 2) * 3.5) * (front ? .5 : 1));
+      if (i && k) { const q = position.length / 3 - 1; index.push(q - N - 2, q, q - 1, q - N - 2, q - N - 1, q); }
+    }
+  });
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  g.setAttribute('tint', new T.Float32BufferAttribute(tint, 4));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  // Hoops outside the cloth, guy lines and pegs.
+  for (const [z, w, h] of [HOOPS[2], HOOPS[4]]) for (let k = 0; k < 14; k++) {
+    const at = a => [cos(a) * (w + .012), max(0, sin(a)) ** .85 * (h + .015), z];
+    s.beam(at(k / 14 * PI), at((k + 1) / 14 * PI), .018, .018, POLE);
+  }
+  for (const [x, z, dx, dz] of [[-1, -.45, -.75, -.4], [1, -.45, .75, -.4], [-1, .95, -.7, .55], [1, .95, .7, .55]]) {
+    s.beam([x * .72, .86, z], [x + dx, .02, z + dz], .012, .012, [.6, .58, .5]);
+    s.beam([x + dx, .06, z + dz], [x + dx * 1.04, -.12, z + dz * 1.04], .02, .02, POLE);
+  }
+  return [g, s.done()];
+}
+
+// open(x, n): metres to the nearest stream or path.
+export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, open) {
+  const {fire, lamp, beam, camp} = uniforms, up = new T.Vector3(0, 1, 0), pixels = {value: 900}, at = {value: new T.Vector3()}, heat = {value: 0};
+  const shifts = {fire: {value: new T.Vector3()}, tent: {value: new T.Vector3()}}, places = {fire: null, tent: null}, objects = {fire: [], tent: []};
+  let torch = false, head = null, burning = 0, bright = 0;
+
+  function hold(kind, mesh, order) {
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    if (order) mesh.renderOrder = order;
+    scene.add(mesh);
+    objects[kind].push(mesh);
+  }
+  // Built when first asked for.
+  const make = {
+    fire() {
+      const own = {...uniforms, at, heat, pixels}, card = [], cards = new T.BufferGeometry();
+      for (const z of [-1, 0, 1]) card.push(-1, 0, z, 1, 0, z, 1, 1, z, -1, 0, z, 1, 1, z, -1, 1, z);
+      cards.setAttribute('card', new T.Float32BufferAttribute(card, 3));
+      cards.setAttribute('position', new T.Float32BufferAttribute(card, 3));
+      const points = n => { const g = new T.BufferGeometry(), seed = Float32Array.from({length: n * 4}, Math.random); g.setAttribute('seed', new T.BufferAttribute(seed, 4)); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); return g; };
+      hold('fire', new T.Mesh(fireplace(), solidMaterial(uniforms, shifts.fire)));
+      hold('fire', new T.Points(points(14), new T.ShaderMaterial({uniforms: own, vertexShader: smokeVertex, fragmentShader: smokeFragment, transparent: true, depthWrite: false})), 6);
+      hold('fire', new T.Mesh(cards, new T.ShaderMaterial({uniforms: own, vertexShader: flameVertex, fragmentShader: flameFragment, side: T.DoubleSide, ...glowing})), 7);
+      hold('fire', new T.Points(points(46), new T.ShaderMaterial({uniforms: own, vertexShader: sparkVertex, fragmentShader: sparkFragment, ...glowing})), 8);
+    },
+    tent() {
+      const [cloth, frame] = tentShape(), material = solidMaterial(uniforms, shifts.tent);
+      material.side = T.DoubleSide;
+      hold('tent', new T.Mesh(cloth, material));
+      hold('tent', new T.Mesh(frame, solidMaterial(uniforms, shifts.tent)));
+    }
+  };
+  function band() {
+    const s = new Solid(), g = [];
+    s.beam([-.024, 0, 0], [.024, 0, 0], .03, .034, [.06, .065, .07]);
+    s.beam([0, 0, .012], [0, 0, .024], .022, .022, [1.6, 1.55, 1.4]);
+    for (let k = 0; k < 16; k++) { const p = a => [sin(a) * .082, .012 - .012 * cos(a), -.1 + cos(a) * .1]; s.beam(p(k / 16 * TAU), p((k + 1) / 16 * TAU), .004, .02, [.5, .1, .05]); }
+    const mesh = new T.Mesh(s.done(), new T.MeshBasicMaterial({vertexColors: false}));
+    mesh.geometry.setAttribute('color', new T.Float32BufferAttribute(mesh.geometry.attributes.tint.array.filter((_, i) => i % 4 < 3), 3));
+    mesh.material.vertexColors = true;
+    mesh.position.set(0, .135, .118);
+    hiker.joints.head.add(mesh);
+    return mesh;
+  }
+
+  // The most level free spot in front of the hiker, or null.
+  function spot(kind, body, heading) {
+    const r = ROOM[kind], far = kind === 'fire' ? 2.9 : 5;
+    let best = null;
+    for (let k = 0; k < 40; k++) {
+      const a = heading + (k % 2 ? 1 : -1) * (k >> 1) * .16 + (kind === 'tent' ? .62 : -.42), d = far + (k % 5) * .35, x = body.x + sin(a) * d, n = -body.z + cos(a) * d, y = terrain.height(x, n);
+      const slope = hypot(terrain.height(x + r, n) - terrain.height(x - r, n), terrain.height(x, n + r) - terrain.height(x, n - r)) / 2 / r;
+      let bad = slope * 5 + k * .02 + abs(y - body.y) * .3;
+      const p = flora.push({x, n}, r, true, y), h = buildings.push({x, n}, r + .3);
+      if (p.x !== x || h.x !== x || terrain.top(x, n) > y || terrain.deck(x, n) > y || open(x, n) < r + .3 || terrain.water(x, n) > y || slope > (kind === 'fire' ? .5 : .32)) continue;
+      const other = places[kind === 'fire' ? 'tent' : 'fire'];
+      if (other && hypot(x - other.x, n - other.n) < 3.1) continue;
+      for (let q = 0; q < 6; q++) bad += max(0, flora.solid(x + sin(q) * r * .7, n + cos(q) * r * .7) - terrain.height(x + sin(q) * r * .7, n + cos(q) * r * .7) - .05) * 3;
+      if (!best || bad < best.bad) best = {bad, x, n, y};
+    }
+    return best;
+  }
+
+  return {
+    places,
+    get torch() { return torch; },
+    // How loud the fire is at (x, n), 0-1.
+    near(x, n) { return places.fire ? burning / (1 + (hypot(x - places.fire.x, n - places.fire.n) / 5) ** 2) : 0; },
+    // Returns whether it is there now; undefined when there is no room for it.
+    toggle(kind, body, heading) {
+      if (kind === 'torch') { head ??= band(); return torch = !torch; }
+      if (places[kind]) { places[kind] = null; return false; }
+      const p = spot(kind, body, heading);
+      if (!p) return undefined;
+      if (!objects[kind].length) make[kind]();
+      places[kind] = p;
+      const turn = kind === 'tent' ? Math.atan2(body.x - p.x, body.z + p.n) + .5 : 0, e = ROOM[kind] * .7;
+      const lean = new T.Vector3(terrain.height(p.x - e, p.n) - terrain.height(p.x + e, p.n), 2 * e, terrain.height(p.x, p.n + e) - terrain.height(p.x, p.n - e)).normalize();
+      for (const m of objects[kind]) if (m.isMesh && m.geometry.attributes.tint) {
+        // Bake the slope and the turn into the shape: the shader only moves it.
+        const g = m.geometry, first = g.userData.first ??= [g.attributes.position.clone(), g.attributes.normal.clone()], q = new T.Quaternion().setFromUnitVectors(up, lean).multiply(new T.Quaternion().setFromAxisAngle(up, turn));
+        g.setAttribute('position', first[0].clone().applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)));
+        g.setAttribute('normal', first[1].clone().applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)));
+      }
+      return true;
+    },
+    // Keep whoever walks out of the fire and the tent.
+    push(p, gap) {
+      for (const kind of ['fire', 'tent']) {
+        const o = places[kind];
+        if (!o) continue;
+        const dx = p.x - o.x, dn = p.n - o.n, d = hypot(dx, dn) || .01, r = (kind === 'fire' ? .55 : 1.25) + gap;
+        if (d < r) { p.x = o.x + dx / d * r; p.n = o.n + dn / d * r; }
+      }
+      return p;
+    },
+    // After the camera has been placed.
+    update(dt, time, camera, size, state) {
+      camera.updateMatrixWorld();
+      const e = camera.position, half = Math.tan(camera.fov * PI / 360);
+      uniforms.sight.value.set(half * camera.aspect, half, size.x, size.y);
+      pixels.value = size.y / 2 / half;
+      for (const [i, kind] of ['fire', 'tent'].entries()) {
+        const p = places[kind], away = p ? hypot(p.x - e.x, p.n + e.z) : Infinity;
+        if (away > 1500) places[kind] = null;
+        for (const m of objects[kind]) m.visible = Boolean(places[kind]);
+        camp.value[i].set(p?.x || 0, 0, -(p?.n || 0), p ? ROOM[kind] : 0);
+        if (p) shifts[kind].value.set(p.x - e.x, p.y + .01 - e.y, -p.n - e.z);
+      }
+      const p = places.fire;
+      burning = p ? min(1, burning + dt * .45) : 0;
+      heat.value = burning * burning * (3 - 2 * burning) * (uniforms.rain.value > .3 ? .7 : 1);
+      if (p) {
+        at.value.set(p.x, p.y + .06, -p.n);
+        const flicker = .82 + .1 * sin(time * 11) + .07 * sin(time * 17.3 + 1) + .06 * sin(time * 29.7);
+        fire.value.set(p.x + .05 * sin(time * 9), p.y + .75, -p.n + .05 * cos(time * 7), 0).setW(1);
+        fire.value.applyMatrix4(camera.matrixWorldInverse).setW(2.6 * heat.value * flicker);
+      } else fire.value.set(0, 0, 0, 0);
+      bright += ((torch && state.mode === 'hiker' ? 1 : 0) - bright) * min(1, dt * 9);
+      if (head) head.visible = torch;
+      if (bright > .01) {
+        const from = hiker.joints.head.getWorldPosition(new T.Vector3());
+        from.y += .12;
+        lamp.value.set(from.x + sin(state.heading) * .12, from.y, from.z - cos(state.heading) * .12, 1).applyMatrix4(camera.matrixWorldInverse).setW(2.6 * bright);
+        // It shines where you look, a little downwards.
+        const pitch = state.pitch * .8 - .06;
+        beam.value.set(sin(state.yaw) * cos(pitch), sin(pitch), -cos(state.yaw) * cos(pitch)).transformDirection(camera.matrixWorldInverse);
+      } else lamp.value.set(0, 0, 0, 0);
+    }
+  };
+}

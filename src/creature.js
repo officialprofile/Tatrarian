@@ -6,6 +6,7 @@ import {LIGHT, AIR} from './shading.js';
 const {max, min, abs, floor, ceil, hypot, exp, log, sqrt} = Math;
 
 // part: {bone, tag, a, b, r: [ra, rb], s: [sx, sy, sz], box: [hx, hy, hz], group, cut: true takes the shape away from its group}
+// Negative groups are as soft as the body, but their skin never sticks to it.
 function distance(p, x, y, z) {
   if (p.box) {
     const qx = abs(x - p.a[0]) - p.box[0], qy = abs(y - p.a[1]) - p.box[1], qz = abs(z - p.a[2]) - p.box[2];
@@ -56,7 +57,7 @@ export function* sculpting({bones, parts, cell, blend, paint}) {
   const [nx, ny, nz] = n, size = nx * ny * nz, field = new Float32Array(size).fill(1);
   // Parts of one group melt together; groups only touch.
   for (const group of new Set(parts.map(p => p.group || 0))) {
-    const k = blend / (group ? 3 : 1), sum = new Float32Array(size), reach = 5 * k + 2 * cell, own = parts.filter(q => (q.group || 0) === group);
+    const k = blend / (group > 0 ? 3 : 1), sum = new Float32Array(size), reach = 5 * k + 2 * cell, own = parts.filter(q => (q.group || 0) === group);
     for (const p of own.filter(q => !q.cut)) {
       const from = p.lo.map((v, i) => max(0, floor((v - reach - origin[i]) / cell))), to = p.hi.map((v, i) => min(n[i] - 1, ceil((v + reach - origin[i]) / cell)));
       for (let c = from[2]; c <= to[2]; c++) {
@@ -133,9 +134,9 @@ export function* sculpting({bones, parts, cell, blend, paint}) {
   for (let i = 0; i < count; i++) {
     if (i % 100 === 0) yield;
     const p = position.slice(i * 3, i * 3 + 3), weight = new Float32Array(names.length);
-    let best = 1e9, tag;
-    const d = parts.map(q => { const v = q.cut ? 1 : distance(q, ...p); if (v < best) { best = v; tag = q.tag; } return v; });
-    d.forEach((v, q) => { weight[names.indexOf(parts[q].bone)] += exp(-(v - best) / (blend * .8)); });
+    let best = 1e9, tag, group;
+    const d = parts.map(q => { const v = q.cut ? 1 : distance(q, ...p); if (v < best) { best = v; tag = q.tag; group = q.group || 0; } return v; });
+    d.forEach((v, q) => { if ((parts[q].group || 0) === group || !(parts[q].group < 0) && !(group < 0)) weight[names.indexOf(parts[q].bone)] += exp(-(v - best) / (blend * .8)); });
     const top = [...weight.keys()].sort((a, b) => weight[b] - weight[a]).slice(0, 4), total = top.reduce((s, b) => s + weight[b], 0);
     top.forEach((b, j) => { skinIndex[i * 4 + j] = b; skinWeight[i * 4 + j] = weight[b] / total; });
     const [hex, hair = 1] = paint(p, normal.slice(i * 3, i * 3 + 3), tag);

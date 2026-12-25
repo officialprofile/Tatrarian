@@ -240,7 +240,7 @@ export function createFlowers(scene, terrain, shared, {trail, stream}, onStone) 
     for (let i = 0; i < 3; i++) far.ring([sin(i * 2.1) * wide * .8, top * (.72 + .1 * i), cos(i * 2.1) * wide * .8], 3, wide * .5, wide * .5, .5, s.spot, s.spot, {turn: i});
     const size = 32, cells = Math.round(size / s.gap), gap = size / cells, kindOf = {...s, gap};
     const level = (geometry, range, soft) => ({geometry, from: range[0], to: range[3], material: material(shared, {range, soft, vertex, fragment, side: T.DoubleSide})});
-    return {s: kindOf, salt, update: createPatches(scene, terrain, {size, margin: 2, levels: [level(shape, [0, 0, 22, 30], 0), level(far.done(), [22, 30, 60, 95], 10)],
+    return {s: kindOf, salt, update: createPatches(scene, terrain, {size, margin: 2, levels: [level(shape, [0, 0, 22, 32], 0), level(far.done(), [22, 32, 70, 130], 30)],
       fill(i, j) {
         const o = {slot: new Float32Array(cells * cells * 4), look: new Float32Array(cells * cells * 4), count: 0};
         for (let v = 0; v < cells; v++) for (let u = 0; u < cells; u++) {

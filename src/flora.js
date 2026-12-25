@@ -3,6 +3,7 @@ import * as T from 'three';
 import {createPatches, material, noise, random} from './patches.js';
 import {BOULDER} from './shading.js';
 import {createFlowers} from './flowers.js';
+import {BUILT} from './terrain.js';
 import {TWIGS, CUT, spruce, shrub, tussock} from './leaves.js';
 
 // ---- shapes (unit height, root at the origin) ----
@@ -179,6 +180,7 @@ const stoneFragment = `
   varying vec3 vWorld, vNormal; varying float vLit, vEdge, vSize;
   void main(){
     vec3 n = normalize(vNormal), dx = dFdx(vRel), dy = dFdy(vRel);
+    melt();
     vec3 ribs, base = rock(vWorld, n, dx, dy, ribs);
     // Small breaks and pits of its own; worn, lighter edges.
     vec3 w = abs(n); w /= w.x + w.y + w.z;
@@ -239,8 +241,8 @@ const berryFragment = `
     #include <colorspace_fragment>
   }`;
 
-// trail(x, n), stream(x, n): metres to the nearest path and to the nearest running water.
-export function createFlora(scene, terrain, uniforms, {trail, stream}) {
+// trail(x, n), street(x, n), stream(x, n): metres to the nearest path or road, to the nearest street and to the nearest running water.
+export function createFlora(scene, terrain, uniforms, {trail, street, stream}) {
   const shared = {...uniforms, reach: {value: 1}}, {height, ground, water} = terrain;
   const buffers = n => ({slot: new Float32Array(n * n * 4), look: new Float32Array(n * n * 4), count: 0});
   const put = (o, x, y, n, size, turn, lx, lz, seed) => {
@@ -260,6 +262,9 @@ export function createFlora(scene, terrain, uniforms, {trail, stream}) {
       return o;
     };
   }
+
+  // Lawns along the streets of the towns, not along mountain roads.
+  const tended = (x, n) => street(x, n) < 11 && height(x, n) < 1000;
 
   // ---- trees: one lattice, so near and far levels show the very same trees ----
   const GAP = 160 / 32;
@@ -325,7 +330,7 @@ export function createFlora(scene, terrain, uniforms, {trail, stream}) {
     vertex: CARDS + bushVertex, fragment: CARDS + bushFragment, side: T.DoubleSide})});
   layers.push(
     createPatches(scene, terrain, {size: 80, fill: pine(32, 2.5, 1), levels: [
-      brushes(shrub(84, .5, .74, random), [0, 0, 22, 34]), brushes(shrub(34, .72, .74, random), [22, 34, 100, 140]), pineLevel(bush(7), [100, 140, 330, 430], 0)]}),
+      brushes(shrub(84, .5, .74, random), [0, 0, 26, 40]), brushes(shrub(34, .72, .74, random), [26, 40, 130, 180]), pineLevel(bush(7), [130, 180, 330, 430], 0)]}),
     createPatches(scene, terrain, {size: 320, fill: pine(56, 320 / 56, 2.1), levels: [
       pineLevel(bush(3), [330, 430, 1700, 2200], 80)]}));
 
@@ -333,7 +338,7 @@ export function createFlora(scene, terrain, uniforms, {trail, stream}) {
   const stones = (gap, small, large, power, chance) => remember((I, J) => {
     const a = random(I + 31, J - 5), b = random(J - 71, I + 13), c = random(I * 3 + 1, J * 5 + 2);
     const x = (I + a) * gap, n = (J + b) * gap, g = ground(x, n), cls = g & 7;
-    if (cls === 7 || cls === 6) return null;
+    if (cls === 7 || cls === 6 || tended(x, n)) return null;
     const [sx, sn] = steep(x, n), slope = Math.hypot(sx, sn);
     // Loose stones do not lie on walls; only ribs of the wall itself stand out there.
     if (small < 3 && slope > .8 + .4 * a) return null;
@@ -377,13 +382,13 @@ export function createFlora(scene, terrain, uniforms, {trail, stream}) {
   const pebble = stones(PEBBLE, .12, .85, 3, [.75, .4, .02]), boulder = stones(BOULDER, .7, 3.6, 3, [.5, .6, .008]), crag = stones(CRAG, 3, 11, 3, [.06, .34, 0]);
   const stoneLevel = (geometry, range, soft) => ({geometry, from: range[0], to: range[3],
     material: material(shared, {range, soft, vertex: stoneVertex, fragment: stoneFragment})});
+  const carpet = [createPatches(scene, terrain, {size: 40, fill: scatter(26, pebble), levels: [
+    stoneLevel(ball(3), [0, 0, 26, 42], 0), stoneLevel(ball(1), [26, 42, 130, 210], 30)]})];
   layers.push(
-    createPatches(scene, terrain, {size: 40, fill: scatter(26, pebble), levels: [
-      stoneLevel(ball(4), [0, 0, 18, 26], 0), stoneLevel(ball(1), [18, 26, 130, 210], 30)]}),
     createPatches(scene, terrain, {size: 160, fill: scatter(24, boulder), levels: [
-      stoneLevel(ball(8), [0, 0, 50, 70], 0), stoneLevel(ball(3), [50, 70, 240, 300], 0), stoneLevel(ball(1), [240, 300, 900, 1300], 200)]}),
+      stoneLevel(ball(7), [0, 0, 60, 90], 0), stoneLevel(ball(3), [60, 90, 260, 340], 0), stoneLevel(ball(1), [260, 340, 900, 1300], 200)]}),
     createPatches(scene, terrain, {size: 640, fill: scatter(40, crag), levels: [
-      stoneLevel(ball(9), [0, 0, 180, 240], 0), stoneLevel(ball(3), [180, 240, 700, 900], 0), stoneLevel(ball(1), [700, 900, 3400, 4600], 500)]}));
+      stoneLevel(ball(9), [0, 0, 100, 140], 0), stoneLevel(ball(3), [100, 140, 700, 900], 0), stoneLevel(ball(1), [700, 900, 3400, 4600], 500)]}));
 
   // ---- grass, and bilberry under the trees and on the slopes above them ----
   const low = (cells, gap, plant) => (i, j) => {
@@ -392,7 +397,7 @@ export function createFlora(scene, terrain, uniforms, {trail, stream}) {
       for (let u = 0; u < cells; u++) {
         const I = i * cells + u, J = j * cells + v, a = random(I, J + 3), b = random(J, I + 9), c = random(I + 2, J + 6);
         const x = (I + a) * gap, n = (J + b) * gap, g = ground(x, n), h = height(x, n), size = plant(g & 7, (g >> 3) > 1 || (g & 7) === 1, h, b, c, x, n);
-        if (!size || trail(x, n) < .1 || stream(x, n) < .2 || water(x, n) > h) continue;
+        if (!size || g === BUILT || trail(x, n) < .1 || stream(x, n) < .2 || water(x, n) > h) continue;
         const [sx, sn] = steep(x, n), slope = Math.hypot(sx, sn);
         // Tufts hold on to ledges, not to walls.
         if (slope > .8 + .7 * b) continue;
@@ -402,29 +407,34 @@ export function createFlora(scene, terrain, uniforms, {trail, stream}) {
     }
     return o;
   };
-  const grass = (cls, wood, h, b, c) => cls > 3 && !(cls === 5 && c < .25 || cls === 4 && c < .06) || h > 2350 || wood && c < .72 ? 0
-    : (wood ? .16 : .19) + .2 * b * (h > 1800 ? .7 : 1);
+  // Mown around the houses.
+  const grass = (cls, wood, h, b, c, x, n) => cls > 3 && cls !== 6 && !(cls === 5 && c < .25 || cls === 4 && c < .06) || h > 2350 || wood && c < .72 ? 0
+    : cls === 6 || tended(x, n) ? .1 + .08 * b : (wood ? .16 : .19) + .2 * b * (h > 1800 ? .7 : 1);
   const berries = (cls, wood, h, b, c, x, n) => {
     const drift = noise(x, n, 23) * .65 + noise(x + 400, n, 7) * .35;
     return wood ? cls < 4 && drift > .42 && h > 850 && c < .8 && .26 + .16 * b : cls < 4 && h > 1350 && h < 1950 && drift > .57 && c < .8 && .16 + .1 * b;
   };
-  layers.push(
-    ...[[32, 58, 40, 95], [16, 44, 14, 30]].map(([size, cells, near, far]) => createPatches(scene, terrain, {size, fill: low(cells, size / cells, grass), margin: 2, levels: [{geometry: tussock(3, 1.7), from: 0, to: far,
-      material: material(shared, {range: [0, 0, near, far], soft: 12, own: twigs.grass, cut: true, vertex: grassVertex, fragment: grassFragment, side: T.DoubleSide})}]})),
-    createPatches(scene, terrain, {size: 32, fill: low(36, 32 / 36, berries), margin: 2, levels: [{geometry: shrub(16, .85, 0, random), from: 0, to: 80,
-      material: material(shared, {range: [0, 0, 40, 80], soft: 14, own: twigs.leaves, cut: true, vertex: CARDS + bushVertex, fragment: berryFragment, side: T.DoubleSide})}]}));
+  carpet.push(
+    ...[[32, 58, 70, 170, 60], [16, 44, 30, 75, 30]].map(([size, cells, near, far, soft]) => createPatches(scene, terrain, {size, fill: low(cells, size / cells, grass), margin: 2, levels: [{geometry: tussock(3, 1.7), from: 0, to: far,
+      material: material(shared, {range: [0, 0, near, far], soft, own: twigs.grass, cut: true, vertex: grassVertex, fragment: grassFragment, side: T.DoubleSide})}]})),
+    createPatches(scene, terrain, {size: 32, fill: low(36, 32 / 36, berries), margin: 2, levels: [{geometry: shrub(16, .85, 0, random), from: 0, to: 150,
+      material: material(shared, {range: [0, 0, 60, 150], soft: 45, own: twigs.leaves, cut: true, vertex: CARDS + bushVertex, fragment: berryFragment, side: T.DoubleSide})}]}));
 
   const flowers = createFlowers(scene, terrain, shared, {trail, stream}, onStone);
-  layers.push(flowers.update);
+  carpet.push(flowers.update);
+  let wanting = true;
 
   return {
     flowers,
     // reach < 1 shortens every distance on slow machines.
     update(points, eye, reach, budget) {
       shared.reach.value = reach;
-      const until = performance.now() + budget;
+      const start = performance.now();
       let missing = 0;
-      for (const layer of layers) if (layer(points, eye, reach, until)) missing++;
+      const grow = (list, until) => { let n = 0; for (const layer of list) if (layer(points, eye, reach, until)) n++; missing += n; return n > 0; };
+      // Half of the time goes to what grows at your feet, unless the forest far away is complete.
+      grow(carpet, start + budget * (wanting ? .5 : 1));
+      wanting = grow(layers, start + budget);
       return missing;
     },
     // Ground or the stone lying on it.
