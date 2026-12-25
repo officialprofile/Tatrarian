@@ -34,11 +34,11 @@ Trzy tryby: turysta (na ziemi, w wodzie i pod nią, w jaskiniach i budynkach), o
 
 Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać, czy kolory zanikają już z daleka, dopiero z bliska, czy wcale; oko obok zabiera kolory, ścieżki zostają. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Kropla obok wypuszcza wodę ze wszystkich jezior i rzek: poziom opada, po dnie można chodzić, a drugie kliknięcie wodę przywraca. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Kliknięcie głośnika wycisza dźwięk, suwak ustawia głośność. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
 
-Po zmroku turysta może rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Zwierzęta nie uciekają; ciekawsze same podchodzą.
+Turysta może o każdej porze rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Zwierzęta nie uciekają; ciekawsze same podchodzą.
 
 Do siedmiu jaskiń udostępnionych turystom i do budynków z drzwiami prowadzi też przycisk „Wejdź” na karcie miejsca. W jaskini turysta wspina się na progi sam, wystarczy iść. Mapa pokazuje wtedy plan jaskini, a pod wodą głębokość jeziora.
 
-Miesiąc zmienia wysokość śniegu, kolory lasu i łąk oraz kwitnące kwiaty. Co minutę lub dwie w polu widzenia może zejść lawina (tam, gdzie na stromym stoku leży śnieg) albo oberwać się skała.
+Miesiąc decyduje, czy opady to deszcz, czy śnieg. Zmienia też wysokość śniegu na stokach, kolory lasu i łąk oraz kwitnące kwiaty. Co minutę lub dwie w polu widzenia może zejść lawina (tam, gdzie na stromym stoku leży śnieg) albo oberwać się skała.
 
 ## Dane
 

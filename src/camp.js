@@ -1,4 +1,4 @@
-// After sunset the hiker can make camp: a fire, a tent and a head torch.
+// The hiker can make camp: a fire, a tent and a head torch.
 import * as T from 'three';
 import {LIGHT, AIR, PROJECT} from './shading.js';
 import {Solid, solidMaterial} from './solid.js';
@@ -183,16 +183,16 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
     return mesh;
   }
 
-  // The most level free spot in front of the hiker, or null.
+  // The most level free spot in front of the hiker, or farther and farther around, on ground that may be a little steeper; or null.
   function spot(kind, body, heading) {
     const r = ROOM[kind], far = kind === 'fire' ? 2.9 : 5;
     let best = null;
-    for (let k = 0; k < 40; k++) {
-      const a = heading + (k % 2 ? 1 : -1) * (k >> 1) * .16 + (kind === 'tent' ? .62 : -.42), d = far + (k % 5) * .35, x = body.x + sin(a) * d, n = -body.z + cos(a) * d, y = terrain.height(x, n);
+    for (let i = 0; i < 200 && !(best && i % 40 === 0); i++) {
+      const k = i % 40, ring = (i - k) / 40, a = heading + (k % 2 ? 1 : -1) * (k >> 1) * .16 + (kind === 'tent' ? .62 : -.42), d = far + ring * 2.4 + (k % 5) * .35, x = body.x + sin(a) * d, n = -body.z + cos(a) * d, y = terrain.height(x, n);
       const slope = hypot(terrain.height(x + r, n) - terrain.height(x - r, n), terrain.height(x, n + r) - terrain.height(x, n - r)) / 2 / r;
       let bad = slope * 5 + k * .02 + abs(y - body.y) * .3;
       const p = flora.push({x, n}, r, true, y), h = buildings.push({x, n}, r + .3);
-      if (p.x !== x || h.x !== x || terrain.top(x, n) > y || terrain.deck(x, n) > y || open(x, n) < r + .3 || terrain.water(x, n) > y || slope > (kind === 'fire' ? .5 : .32)) continue;
+      if (p.x !== x || h.x !== x || terrain.top(x, n) > y || terrain.deck(x, n) > y || open(x, n) < r + .3 || terrain.water(x, n) > y || slope > (kind === 'fire' ? .5 : .32) + ring * .05 || abs(y - body.y) > 5) continue;
       const other = places[kind === 'fire' ? 'tent' : 'fire'];
       if (other && hypot(x - other.x, n - other.n) < 3.1) continue;
       for (let q = 0; q < 6; q++) bad += max(0, flora.solid(x + sin(q) * r * .7, n + cos(q) * r * .7) - terrain.height(x + sin(q) * r * .7, n + cos(q) * r * .7) - .05) * 3;

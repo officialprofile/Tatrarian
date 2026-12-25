@@ -154,15 +154,21 @@ async function start() {
     b.onclick = () => { weather.set(id); report(); };
     $('weather').append(b);
   }
+  // The month decides whether it rains or snows: of the two only one can be chosen.
+  const falling = id => id === 'rain' || id === 'snow' ? cold() ? 'snow' : 'rain' : id;
   const report = () => {
-    Object.keys(WEATHER).forEach((id, i) => $('weather').children[i].setAttribute('aria-pressed', String(id === weather.name)));
+    Object.keys(WEATHER).forEach((id, i) => {
+      const b = $('weather').children[i];
+      b.hidden = falling(id) !== id;
+      b.setAttribute('aria-pressed', String(id === weather.name));
+    });
     $('flow').setAttribute('aria-pressed', String(weather.playing));
   };
   // One button for everything that changes by itself: the time of day and the weather.
   $('flow').onclick = () => { weather.playing = !weather.playing; report(); };
   report();
   $('month').append(...MONTHS.map((m, i) => new Option(m.n, i + 1, false, i + 1 === month)));
-  const turn = () => { relight(); dial.paint(); flora.flowers.season(month); };
+  const turn = () => { if (falling(weather.name) !== weather.name) weather.set(falling(weather.name)); report(); relight(); dial.paint(); flora.flowers.season(month); };
   $('month').onchange = e => { month = Number(e.target.value); turn(); };
   turn();
   // The season, the hour and the weather that are in the Tatras now; they stay until time is let go.
@@ -174,7 +180,7 @@ async function start() {
     turn();
     weather.playing = false;
     b.disabled = true;
-    try { weather.set(await weatherNow()); } catch { b.textContent = 'brak połączenia'; setTimeout(() => { b.textContent = text; }, 3000); }
+    try { weather.set(falling(await weatherNow())); } catch { b.textContent = 'brak połączenia'; setTimeout(() => { b.textContent = text; }, 3000); }
     b.disabled = false;
     report();
   };
@@ -244,7 +250,7 @@ async function start() {
   $('zenEnd').onclick = () => zen(false);
   for (const type of ['pointermove', 'pointerdown']) addEventListener(type, wake);
 
-  // After sunset a hiker can make camp.
+  // A hiker can make camp.
   for (const kind of ['fire', 'tent', 'torch']) $(kind).onclick = e => {
     const there = camp.toggle(kind, controls.state.body, controls.state.heading), b = e.currentTarget;
     b.blur();
@@ -258,7 +264,7 @@ async function start() {
   $('dive').onclick = e => { e.currentTarget.blur(); controls.dive(); };
   // Each of these shows only where it can be used.
   const offer = (s, mode) => {
-    const free = mode === 'hiker' && !s.travel, camping = free && !s.swimming && !inside.here && (light.up <= .02 || camp.torch || Boolean(camp.places.fire || camp.places.tent)), x = s.body.x, n = -s.body.z;
+    const free = mode === 'hiker' && !s.travel, camping = free && !s.swimming && !inside.here, x = s.body.x, n = -s.body.z;
     const show = {fire: camping, tent: camping, torch: camping || free && (s.diving || inside.here?.kind === 'cave'), roast: camping && (camp.roasting || camp.warm(x, n)), dive: !s.travel && !terrain.frozen && terrain.water(x, n) - terrain.height(x, n) > 2 && (mode === 'ghost' ? s.body.y < terrain.water(x, n) + 40 : free && s.swimming), enter: free && Boolean(inside.choice), pet: petting.on || Boolean(petting.choice)};
     for (const id in show) $(id).hidden = !show[id];
     $('camp').hidden = !Object.values(show).some(Boolean);
@@ -426,16 +432,16 @@ async function start() {
     // The animals stand in the shade of mountains and trees too.
     const shade = terrain.light(x, n, s.body.y) * (s.body.y - ground < 12 && terrain.canopy(x, n) > 5 ? .45 : 1);
     sun.intensity += (Math.PI * shade - sun.intensity) * Math.min(1, dt * 5);
-    const above = s.body.y - ground, winter = sky.uniforms.snowLine.value < 1600;
+    const above = s.body.y - ground, winter = sky.uniforms.snowLine.value < 1600, flakes = winter || eye.y > sky.uniforms.snowLine.value;      // it snows where snow lies
     sky.uniforms.time.value = now / 1000;
     // Fog and far plane are handled by the shader; lambert objects use lights.
     inside.update(dt, eye);
     animals.update(dt, s.yaw, above, winter || weather.now.thunder > .5, s.mode === 'hiker' && !s.travel && !inside.here);
     petting.update(dt);
     life.update(dt, now / 1000, renderer.domElement.height, camera, s.mode === 'hiker' ? s.body : eye, s.diving);
-    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.here?.kind, above, speed: s.speed, sun: light.up, winter, wind: weather.now.wind, rain: weather.now.rain});
+    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.here?.kind, above, speed: s.speed, sun: light.up, winter, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});
     if (!s.travel && !inside.here) slides.update(dt, renderer.domElement.height);
-    precipitation(now / 1000, s.under || inside.here ? {...weather.now, rain: 0, snow: 0} : weather.now, winter);
+    precipitation(now / 1000, s.under || inside.here ? {...weather.now, rain: 0, snow: 0} : weather.now, flakes);
     drifting(dt, s.under || inside.here ? 0 : weather.now.puffs, weather.now.wind, eye);
     storm(dt, weather.now.thunder, eye, s.yaw, size, s.under > 0);
     if ((slow += dt) > .35) {
