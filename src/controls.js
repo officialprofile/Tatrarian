@@ -1,41 +1,43 @@
-// You are a fox or a hiker on the ground, an eagle in the air, or a ghost that nobody sees.
+// You are a hiker on the ground, an eagle in the air, or a ghost that nobody sees.
 import * as T from 'three';
-import {quadruped, SPEC} from './quadruped.js';
 import {bird} from './bird.js';
 import {hiker} from './hiker.js';
 import {YOU, OTHERS} from './shadows.js';
+import {INSIDE} from './caves.js';
+import {BUILT} from './terrain.js';
 
 const {sin, cos, PI, max, min, abs, hypot, atan2, exp} = Math, {clamp, lerp, smoothstep} = T.MathUtils;
 const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [-1, 0], [1, 0]];
 const ease = (dt, rate) => 1 - exp(-dt * rate), wrap = a => atan2(sin(a), cos(a));
 
-export const MODES = ['fox', 'eagle', 'hiker', 'ghost'];
+export const MODES = ['eagle', 'hiker', 'ghost'];
 // draft: how deep the body sinks when swimming; climb: the steepest slope it stands on (rise over run);
 // up: what the camera looks at above the feet; range: camera distances for the keys 1, 2, 3.
 const WALK = {
-  fox: {walk: 4.6, run: 13, swim: 1.7, jump: 4.9, gap: .22, draft: .25, climb: 1.9, up: .42, range: [1.35, 2.5, 6]},
   hiker: {walk: 2.3, run: 5.6, swim: 1.1, jump: 3.6, gap: .3, draft: .98, climb: 1.35, up: 1.42, range: [2, 3.9, 9]}
 };
 // Middle of the body above the feet and its radius, for looking through plants.
-const PEEK = {fox: [.25, .5], hiker: [.95, .85], eagle: [.1, .9], ghost: [0, 0]};
-const TALL = {fox: .7, hiker: 1.8};
-const SIZE = {fox: [.55, 0, .75], hiker: [.42, 0, 1.85], eagle: [1.15, -.6, .5]};      // half the width, bottom, top
-const RANGE = {eagle: [3.4, 6.5, 17], ghost: [0, 0, 0], fox: WALK.fox.range, hiker: WALK.hiker.range};
+const PEEK = {hiker: [.95, .85], eagle: [.1, .9], ghost: [0, 0]};
+const TALL = {hiker: 1.8};
+const SIZE = {hiker: [.42, 0, 1.85], eagle: [1.15, -.6, .5]};      // half the width, bottom, top
+const RANGE = {eagle: [3.4, 6.5, 17], ghost: [0, 0, 0], hiker: WALK.hiker.range};
 
 // How far the wheel takes the camera away: closest, furthest, in shares of the chosen distance; FOV: the narrowest and the usual view.
 const ZOOM = [.55, 14], FOV = [18, 62];
 
 export function createControls(canvas, camera, scene, terrain, flora, buildings, bridges, uniforms, {onStep, onSplash, onStroke}) {
   // body: where you are (scene coordinates); yaw and pitch: where the camera looks.
-  const state = {mode: 'eagle', yaw: 0, pitch: -.15, heading: 0, speed: 0, travel: null, range: 1, zoom: 1, swimming: false, perched: false, seated: false,
+  const state = {mode: 'eagle', yaw: 0, pitch: -.15, heading: 0, speed: 0, travel: null, range: 1, zoom: 1, swimming: false, diving: false, under: 0, perched: false, seated: false, errand: null, hold: null, bend: 0, crowd: null, grip: false, inside: null,
     body: new T.Vector3(), velocity: new T.Vector3()};
-  const bodies = {fox: quadruped('fox', SPEC.fox, uniforms, 14), hiker: hiker(uniforms), eagle: bird('eagle', uniforms, {shadow: true})};
+  // inside: the cave or the room one is in (see inside.js); grip: near the mouth of a cave there are chains to hold on to.
+  const bodies = {hiker: hiker({...uniforms, indoors: uniforms.within}), eagle: bird('eagle', uniforms, {shadow: true})};
   for (const b of Object.values(bodies)) {
     scene.add(b.root);
-    b.root.traverse(o => { if (o.layers.isEnabled(OTHERS)) o.layers.set(YOU); });
+    b.root.traverse(o => { if (o.layers.isEnabled(OTHERS)) o.layers.set(YOU); else o.layers.enable(INSIDE); });
   }
+  bodies.hiker.root.rotation.order = 'YXZ';
   const keys = new Set();
-  let drag = null, falling = null, bank = 0, tilt = 0, hover = 0, perch = 0, lastYaw = 0, distance = 4, up = .4, tuck = 0, wet = 0, wake = 0, beat = 0;
+  let drag = null, tapped = null, falling = null, bank = 0, tilt = 0, hover = 0, perch = 0, lastYaw = 0, distance = 4, up = .4, tuck = 0, wet = 0, wake = 0, plunge = 0, rising = false, nose = 0, bow = 0, shoulder = 0;
 
   addEventListener('keydown', e => {
     if (e.target.closest?.('input,select')) return;
@@ -63,7 +65,10 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     state.pitch = clamp(state.pitch + dy * .0035, -1.35, 1.2);
   });
   canvas.addEventListener('pointerup', e => {
-    if (drag && drag.far < 6) canvas.dispatchEvent(new CustomEvent('pick', {detail: {x: e.clientX, y: e.clientY}}));
+    // Two clicks or taps on one spot ask what is there.
+    const still = drag && drag.far < 6, again = still && tapped && e.timeStamp - tapped.t < 450 && hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 24;
+    if (again) canvas.dispatchEvent(new CustomEvent('pick', {detail: {x: e.clientX, y: e.clientY}}));
+    tapped = still && !again ? {t: e.timeStamp, x: e.clientX, y: e.clientY} : null;
     drag = null;
   });
   canvas.addEventListener('pointercancel', () => { drag = null; });
@@ -84,7 +89,8 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
   function fly(to, pitch, mode, time, ride) {
     state.travel = {t: 0, time, from: state.body.clone(), to, pitch: state.pitch, aim: pitch, mode};
     state.mode = ride;
-    state.seated = false;
+    state.seated = state.diving = false;
+    state.errand = state.inside = climbing = null;
     falling = null;
   }
   // Animals change into each other through a glide; the ghost starts where the eye is.
@@ -92,8 +98,16 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const p = state.body, was = state.mode;
     if (state.travel) { state.travel.mode = mode; return; }
     if (mode === was) return;
+    // Only the hiker goes into houses and caves: the others start in front of the door.
+    if (state.inside) {
+      const [x, n, yaw] = state.inside.out();
+      p.set(x, above(x, n), -n);
+      camera.position.set(x + sin(yaw) * 3, p.y + 2.4, -n - cos(yaw) * 3);
+      Object.assign(state, {inside: null, yaw, heading: yaw, pitch: 0});
+      camera.rotation.x = 0;
+    }
     const floor = above(p.x, -p.z);
-    state.seated = state.perched = false;
+    state.seated = state.perched = state.diving = false;
     if (mode === 'ghost' || was === 'ghost') view(FOV[1]);
     state.velocity.set(0, 0, 0);
     if (mode === 'ghost') { p.copy(camera.position); state.pitch = camera.rotation.x; state.mode = mode; distance = up = tuck = 0; }
@@ -158,7 +172,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const tx = clamp(x - sin(state.yaw) * back, 60, terrain.width - 60), tn = clamp(n - cos(state.yaw) * back, 60, terrain.depth - 60);
     const y = walks ? above(tx, tn) : max(ground(tx, tn) + 60, ground(x, n) + high);
     const to = new T.Vector3(tx, y, -tn);
-    fly(to, walks ? -.08 : atan2(ground(x, n) - y, back), mode, clamp(state.body.distanceTo(to) / 2500, 2.2, 5), mode === 'fox' || mode === 'eagle' ? 'eagle' : 'ghost');
+    fly(to, walks ? -.08 : atan2(ground(x, n) - y, back), mode, clamp(state.body.distanceTo(to) / 2500, 2.2, 5), mode === 'eagle' ? 'eagle' : 'ghost');
   }
 
   function travel(dt) {
@@ -175,7 +189,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     if (tr.t < 1) return void (state.travel = null, state.mode = tr.mode);
     state.travel = null;
     state.mode = tr.mode;
-    if (WALK[tr.mode]) { p.y = above(p.x, -p.z); if (tr.mode === 'hiker') distance = max(distance, 1.2); }
+    if (WALK[tr.mode]) { p.y = above(p.x, -p.z); distance = max(distance, 1.2); }
     v.set(0, 0, 0);
     state.heading = state.yaw;
   }
@@ -186,18 +200,40 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
   }
 
   function moveGhost(dt) {
-    const p = state.body, v = state.velocity, floor = above(p.x, -p.z);
+    const p = state.body, v = state.velocity, was = p.y;
     const forward = held('KeyW', 'ArrowUp', 'touch-forward') - held('KeyS', 'ArrowDown'), side = held('KeyD') - held('KeyA'), rise = held('KeyE', 'Space') - held('KeyQ');
     state.yaw += (held('ArrowRight') - held('ArrowLeft')) * dt * 1.4;
-    const top = clamp((p.y - floor) * .7, 5, 420) * (fast() ? 3 : 1);
+    const top = (state.under ? 3.5 : clamp((p.y - above(p.x, -p.z)) * .7, 5, 420)) * (fast() ? 3 : 1);
     const want = new T.Vector3(sin(state.yaw) * cos(state.pitch) * forward + cos(state.yaw) * side, sin(state.pitch) * forward + rise * .7,
       -cos(state.yaw) * cos(state.pitch) * forward + sin(state.yaw) * side).multiplyScalar(top);
     v.lerp(want, ease(dt, 5));
     p.addScaledVector(v, dt);
     inside(p);
-    p.y = clamp(p.y, above(p.x, -p.z) + .5, 8000);
+    // It dives as well, but never stays right in the surface; ice stops it.
+    const level = terrain.water(p.x, -p.z), bed = flora.solid(p.x, -p.z), wet = level - bed > 1.2 && !terrain.frozen;
+    p.y = clamp(p.y, (wet ? bed : max(bed, level)) + .5, 8000);
+    if (wet && abs(p.y - level) < .45) p.y = level + (p.y < was || p.y === was && p.y < level ? -.45 : .45);
+    if (wet && (was < level) !== (p.y < level)) onSplash(.25);
     state.speed = v.length();
     state.heading = state.yaw;
+  }
+
+  // Walls turn the flight aside: what went into them is taken from the speed, the rest slides along.
+  const wall = new T.Vector3();
+  function brush() {
+    const p = state.body, v = state.velocity, off = () => { const into = v.dot(wall); if (into < 0) v.addScaledVector(wall, -into); };
+    for (let i = 0; i < 3; i++) {
+      const x = p.x, n = -p.z, gx = (ground(x + 2, n) - ground(x - 2, n)) / 4, gn = (ground(x, n + 2) - ground(x, n - 2)) / 4, steep = hypot(gx, gn), l = hypot(steep, 1), deep = (ground(x, n) - p.y) / l + min(1.6, .5 * steep);
+      if (steep < .6 || deep <= 0) break;
+      wall.set(-gx / l, 1 / l, gn / l);
+      p.addScaledVector(wall, deep);
+      off();
+    }
+    const top = buildings.roof(p.x, -p.z, 1);
+    if (top && p.y < top - .6) {
+      const q = buildings.push({x: p.x, n: -p.z}, 1), dx = q.x - p.x, dz = -q.n - p.z, far = hypot(dx, dz);
+      if (far > 1e-4) { wall.set(dx / far, 0, dz / far); p.x = q.x; p.z = -q.n; off(); }
+    }
   }
 
   function moveEagle(dt) {
@@ -213,10 +249,11 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
         want.y += rise * min(top * .6, 4 + clear);
         v.lerp(want, ease(dt, forward ? 2.2 : 1.3));
       }
-      p.addScaledVector(v, dt);
+      // In short steps, so that it never flies through a wall of rock or of a house.
+      for (let i = 0, steps = max(1, Math.ceil(v.length() * dt / 2.5)); i < steps; i++) { p.addScaledVector(v, dt / steps); brush(); }
       inside(p);
       // Skim the ground and the water; coming down slowly, land on a stone or in the grass.
-      const n = -p.z, floor = flora.solid(p.x, n, p.y), level = terrain.water(p.x, n), slow = v.length() < 7 && !forward && !(level > floor && !terrain.frozen);
+      const n = -p.z, house = buildings.roof(p.x, n), floor = max(flora.solid(p.x, n, p.y), house && p.y > house - 1.2 ? house : 0), level = terrain.water(p.x, n), slow = v.length() < 7 && !forward && !(level > floor && !terrain.frozen);
       const lowest = max(floor + (slow ? 0 : 1.7), level + (slow ? 0 : 1.7));
       if (p.y <= lowest + .02) {
         p.y += (lowest - p.y) * (p.y < floor + .3 ? 1 : ease(dt, 9));
@@ -241,6 +278,57 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     update(dt, {dive: smoothstep(-tilt, .35, .8), climb: clamp(tilt * 2, 0, 1), bank, hover, perch: state.perched ? 1 : 0, rate: .62, glide: .45});
   }
 
+  // Go under, or come up again. Only where the water is deeper than a man.
+  function dive() {
+    if (state.mode === 'ghost') { state.body.y = terrain.water(state.body.x, -state.body.z) + (state.under ? 1.5 : -1.2); state.velocity.set(0, 0, 0); return onSplash(.4); }
+    if (state.diving) { rising = true; return; }
+    const p = state.body;
+    if (!state.swimming || terrain.water(p.x, -p.z) - ground(p.x, -p.z) < 2) return;
+    state.diving = true;
+    rising = false;
+    plunge = 1.7;
+    onSplash(.5);
+  }
+  const MIDDLE = .72;        // of a swimming body above its feet
+  function moveDiver(dt) {
+    const k = WALK.hiker, p = state.body, v = state.velocity, {root, update, own} = bodies.hiker, before = state.heading;
+    state.yaw += (held('ArrowRight') - held('ArrowLeft')) * dt * 1.4;
+    const forward = held('KeyW', 'ArrowUp', 'touch-forward') - held('KeyS', 'ArrowDown'), side = held('KeyD') - held('KeyA'), lift = held('KeyE', 'Space') - held('KeyQ');
+    if (forward || side || lift) plunge = 0;
+    if (lift < 0 || forward && state.pitch < -.2) rising = false;
+    const want = new T.Vector3(sin(state.yaw) * cos(state.pitch) * forward + cos(state.yaw) * side, sin(state.pitch) * forward + lift * .8, -cos(state.yaw) * cos(state.pitch) * forward + sin(state.yaw) * side);
+    want.multiplyScalar(fast() ? 2.6 : 1.3);
+    if (rising) want.y = 1.3;
+    if (plunge > 0) { plunge -= dt; want.set(sin(state.yaw) * .7, -1.3, -cos(state.yaw) * .7); }
+    v.lerp(want, ease(dt, 2.2));
+    const next = flora.push({x: clamp(p.x + v.x * dt, 50, terrain.width - 50), n: clamp(-p.z - v.z * dt, 50, terrain.depth - 50)}, .45, false, p.y + .3);
+    const surface = terrain.frozen ? -Infinity : terrain.water(next.x, next.n), floor = flora.solid(next.x, next.n), top = surface - k.draft;
+    // The shore stops you under water; where one can stand, one stands up.
+    if (floor - .35 < top) { p.x = next.x; p.z = -next.n; }
+    else if (!(surface > floor)) { state.diving = false; return; }
+    p.y = max(p.y + v.y * dt, min(floor - .35, top));
+    if (p.y >= top - .02 && (v.y > 0 || floor - .35 >= top) && plunge <= 0) {
+      p.y = max(top, floor);
+      state.diving = rising = false;
+      onSplash(.35);
+    }
+    state.speed = v.length();
+    state.swimming = true;
+    const flat = hypot(v.x, v.z);
+    if (forward || side) state.heading += wrap(state.yaw + (forward < 0 ? 0 : atan2(side, max(forward, .01))) - state.heading) * ease(dt, 4);
+    const rate = dt ? clamp(wrap(state.heading - before) / dt, -3, 3) : 0;
+    bank += (rate * .3 - bank) * ease(dt, 5);
+    nose += ((state.speed > .25 ? clamp(atan2(v.y, max(flat, .15)), -1.25, 1.25) : 0) - nose) * ease(dt, 3);
+    wake += (0 - wake) * ease(dt, 3);
+    wet = 1;
+    // The body turns about its middle.
+    root.rotation.set(-nose, PI - state.heading, bank * .5);
+    root.position.set(0, -MIDDLE, 0).applyEuler(root.rotation).add(p).y += MIDDLE;
+    own.wet.value = wet;
+    bodies.hiker.submerge(-1);
+    update(dt, {speed: min(state.speed, 1.5), turn: bank, swim: true, height: (x, z) => flora.solid(x, -z)});
+  }
+
   function moveWalker(dt, kind) {
     const k = WALK[kind], p = state.body, v = state.velocity, {root, update} = bodies[kind];
     state.yaw += (held('ArrowRight') - held('ArrowLeft')) * dt * 1.7;
@@ -248,25 +336,38 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const n = -p.z, before = state.heading, level = terrain.frozen ? -Infinity : terrain.water(p.x, n), swim = state.swimming;
     let want = 0;
     if (forward || side || held('Space') || swim || falling) state.seated = false;
+    if (swim && held('KeyQ')) dive();
+    // Walk up to something, turn to it and sit down, or stand beside it; any step of your own ends that.
+    let errand = state.errand;
+    if (errand && (forward || side || held('Space') || swim || falling)) errand = state.errand = null;
+    if (errand) {
+      const goal = errand.there && errand.face || errand, ex = goal.x - p.x, en = goal.n - n, far = hypot(ex, en), turn = wrap(atan2(ex, en) - state.heading);
+      errand.there ||= far < errand.near || (errand.time += dt) > 5;
+      if (!(bodies[kind].seat > .1)) state.heading += turn * ease(dt, 6);
+      if (!errand.there) want = abs(turn) < .7 ? k.walk * .55 : 0;
+      else if (errand.stand) errand.ready ||= abs(turn) < .3;
+      else if (!errand.sat && abs(turn) < .15 && state.speed < .2) state.seated = errand.sat = true;
+    }
     if ((forward || side) && !(bodies[kind].seat > .45)) {
       state.heading += wrap(state.yaw + atan2(side, forward) - state.heading) * ease(dt, swim ? 4 : 8);
       want = swim ? k.swim * (fast() ? 1.6 : 1) : fast() ? k.run : k.walk;
     }
     // Slope ahead slows you down; on a wall you slide.
     const fx = sin(state.heading), fn = cos(state.heading), e = 1.3, deck = terrain.deck(p.x, n), flat = deck > 0 && deck < p.y + .9 ? 0 : .5 / e;      // a bridge is level
-    const gx = (ground(p.x + e, n) - ground(p.x - e, n)) * flat, gn = (ground(p.x, n + e) - ground(p.x, n - e)) * flat, slope = gx * fx + gn * fn, steep = hypot(gx, gn);
+    const gx = (ground(p.x + e, n) - ground(p.x - e, n)) * flat, gn = (ground(p.x, n + e) - ground(p.x, n - e)) * flat, slope = gx * fx + gn * fn, steep = hypot(gx, gn), climb = k.climb * (state.grip ? 2.6 : 1);
     const wading = clamp((level - solid(p.x, n, p.y)) / k.draft, 0, 1);
-    if (!swim) want /= (1 + max(0, slope) * 1.1 + max(0, slope / k.climb - .8) * 6 + max(0, -slope - .7) * .7) * (1 + wading * 1.3);
+    if (!swim) want /= (1 + max(0, slope) * 1.1 + max(0, slope / climb - .8) * 6 + max(0, -slope - .7) * .7) * (1 + wading * 1.3);
     state.speed += (want - state.speed) * ease(dt, swim ? 2.5 : 7);
     if (!want && state.speed < .04) state.speed = 0;
     const surge = swim && bodies[kind].surge || 1;       // a breaststroke moves in pushes
     let dx = fx * state.speed * surge, dn = fn * state.speed * surge;
-    if (!swim && !falling && steep > k.climb) {
-      const slide = min(7, (steep - k.climb) * 6) / steep;
+    if (!swim && !falling && steep > climb) {
+      const slide = min(7, (steep - climb) * 6) / steep;
       dx -= gx * slide;
       dn -= gn * slide;
     }
     const next = buildings.push(flora.push({x: clamp(p.x + dx * dt, 50, terrain.width - 50), n: clamp(n + dn * dt, 50, terrain.depth - 50)}, k.gap, true, p.y), k.gap + .1);
+    state.crowd?.(next, k.gap * .8, p.y);
     bridges.rail({x: p.x, n}, next, k.gap, p.y, TALL[kind]);
     p.x = next.x;
     p.z = -next.n;
@@ -288,27 +389,115 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     v.set(dx, 0, -dn);
     wet += ((surface > floor + .1 ? 1 : 0) - wet) * ease(dt, surface > floor + .1 ? 4 : .12);
     wake += ((surface > floor + .03 ? clamp(.15 + state.speed * .6, 0, 1.2) : 0) - wake) * ease(dt, 3);
-    if (state.swimming && kind === 'fox' && (beat += dt * (1.1 + state.speed * .5)) > 1) { beat = 0; onStroke(state.speed / k.swim); }
     const rate = dt ? clamp(wrap(state.heading - before) / dt, -3, 3) : 0;
     bank += (rate * .4 - bank) * ease(dt, 6);
     root.position.copy(p);
     root.rotation.set(0, PI - state.heading, 0);
     bodies[kind].own.wet.value = wet;
     bodies[kind].submerge(surface > floor + .12 ? surface : -1);
-    const paws = kind === 'fox' ? .55 : 1;
-    update(dt, {speed: state.speed, turn: bank, air: Boolean(falling), swim: state.swimming, sit: state.seated, height: (x, z) => solid(x, -z, p.y), onStroke: kick => onStroke(state.speed / k.swim, kick),
-      onStep: leg => onStep(kind, paws * clamp(.55 + state.speed / k.run * .6, 0, 1.1), p.x, next.n, (leg?.offset || leg?.left ? .12 : -.12))});
+    update(dt, {speed: state.speed, turn: bank, air: Boolean(falling), swim: state.swimming, sit: state.seated, hold: state.hold, stoop: state.bend, height: (x, z) => solid(x, -z, p.y), onStroke: kick => onStroke(state.speed / k.swim, kick),
+      onStep: leg => onStep(kind, clamp(.55 + state.speed / k.run * .6, 0, 1.1), p.x, next.n, (leg.offset ? .12 : -.12))});
+  }
+
+  // Where one can climb to from p in the direction one faces: a place within arm's reach, not above the head, with room to crouch.
+  let climbing = null, blocked = 0;
+  function ledge(room, p) {
+    for (const turn of [0, .35, -.35, .7, -.7, 1.05, -1.05]) {
+      const s = sin(state.heading + turn), c = cos(state.heading + turn);
+      for (const far of [.45, .7, .95, 1.25]) for (const up of [1.6, 1.15, .75]) {
+        const x = p.x + s * far, n = -p.z + c * far, y = room.floor(x, n, p.y, up), high = y - p.y;
+        if (high < -.45 || high > 1.55 || high > up + .02 || room.roof(x, n, y) - y < 1.05) continue;
+        const q = room.push({x, n}, .16, y);
+        if (hypot(q.x - x, q.n - n) > .3) continue;
+        const to = new T.Vector3(q.x, room.floor(q.x, q.n, y + .1, .4), -q.n);
+        // It has to lead on in that direction, not back to where one stands.
+        if (abs(to.y - y) > .4 || (to.x - p.x) * sin(state.heading) + (-to.z + p.z) * cos(state.heading) < .22) continue;
+        if (!room.open(p, to)) continue;
+        return {t: 0, time: .35 + abs(to.y - p.y) * .75 + far * .25, from: p.clone(), to};
+      }
+    }
+    return null;
+  }
+
+  // Inside, the walls of the cave or of the room decide where one may go.
+  function moveInside(dt) {
+    const k = WALK.hiker, room = state.inside, p = state.body, v = state.velocity, {root, update} = bodies.hiker, before = state.heading;
+    state.yaw += (held('ArrowRight') - held('ArrowLeft')) * dt * 1.7;
+    const forward = held('KeyW', 'ArrowUp', 'touch-forward') - held('KeyS', 'ArrowDown'), side = held('KeyD') - held('KeyA');
+    let want = 0;
+    if (forward || side) state.seated = false;
+    bow += (clamp((1.86 - room.roof(p.x, -p.z, p.y) + p.y) / .62, 0, 1.4) - bow) * ease(dt, 6);
+    if ((forward || side) && !(bodies.hiker.seat > .45)) {
+      state.heading += wrap(state.yaw + atan2(side, forward) - state.heading) * ease(dt, 8);
+      want = (fast() ? k.run * .62 : k.walk * .75) * (1 - .4 * bow);
+    }
+    state.speed += (want - state.speed) * ease(dt, 7);
+    if (!want && state.speed < .04) state.speed = 0;
+    const was = {x: p.x, n: -p.z}, next = room.push({x: p.x + sin(state.heading) * state.speed * dt, n: -p.z + cos(state.heading) * state.speed * dt}, .2, p.y);
+    if (climbing) {
+      // Up onto the ledge: first the body rises, then it goes forward.
+      climbing.t = min(1, climbing.t + dt / climbing.time);
+      const c = climbing, rise = smoothstep(c.t, 0, .7), over = smoothstep(c.t, .35, 1);
+      p.set(lerp(c.from.x, c.to.x, over), lerp(c.from.y, c.to.y, rise), lerp(c.from.z, c.to.z, over));
+      bow += (.9 * sin(PI * c.t) - bow) * ease(dt, 10);
+      if (c.t === 1) climbing = null;
+    } else if (room.floor(next.x, next.n, p.y) - p.y < .6) { p.x = next.x; p.z = -next.n; }
+    // Stopped by a boulder or a step: look for a place to stand on top of it, or just behind.
+    const made = hypot(p.x - was.x, -p.z - was.n);
+    blocked = want && !climbing && !falling && made < state.speed * dt * .45 ? blocked + dt : max(0, blocked - dt * 2);
+    if (blocked > .12 && room.open) { climbing = ledge(room, p); if (climbing) blocked = 0; }
+    const floor = room.floor(p.x, -p.z, p.y);
+    if (climbing || state.inside !== room) falling = null;
+    else if (falling) {
+      falling.v -= 14 * dt;
+      p.y += falling.v * dt;
+      if (p.y <= floor) { p.y = floor; falling = null; onStep('hiker', 1.2, p.x, -p.z, 0); }
+    } else if (floor < p.y - .5) falling = {v: 0};
+    else p.y += clamp((floor - p.y) * ease(dt, 16), -3 * dt, 1.7 * dt);
+    state.swimming = false;
+    v.set((p.x - was.x) / (dt || 1), 0, -(-p.z - was.n) / (dt || 1));
+    const pace = min(state.speed, v.length() + .1), rate = dt ? clamp(wrap(state.heading - before) / dt, -3, 3) : 0;
+    bank += (rate * .4 - bank) * ease(dt, 6);
+    root.position.copy(p);
+    root.rotation.set(0, PI - state.heading, 0);
+    bodies.hiker.submerge(-1);
+    update(dt, {speed: pace, turn: bank, air: Boolean(falling), sit: state.seated, stoop: bow, height: (x, z) => room.floor(x, -z, p.y),
+      onStep: leg => onStep('hiker', clamp(.5 + pace / k.run * .6, 0, 1), p.x, -p.z, leg.offset ? .12 : -.12)});
+  }
+  // The camera stays in the same room, close behind.
+  function followInside(dt) {
+    const p = state.body, room = state.inside;
+    up += (WALK.hiker.up * (state.seated ? .56 : 1) - bow * .42 - up) * ease(dt, 5);
+    pivot.set(p.x, p.y + min(up, room.roof(p.x, -p.z, p.y) - p.y - .16), p.z);
+    // Close behind the back one looks past the shoulder.
+    const wide = .55 * (1 - clamp((distance - 1) / 1.6, 0, 1)), rx = cos(state.yaw), rz = sin(state.yaw), right = room.free(pivot, rx, 0, rz, wide + .1), left = right < wide * .7 ? room.free(pivot, -rx, 0, -rz, wide + .1) : 0;
+    shoulder += ((left > right ? -min(wide, left) : min(wide, right)) - shoulder) * ease(dt, 5);
+    pivot.x += rx * shoulder;
+    pivot.z += rz * shoulder;
+    const far = min(8, RANGE.hiker[state.range] * state.zoom * .68), dx = -sin(state.yaw) * cos(state.pitch), dy = -sin(state.pitch), dz = cos(state.yaw) * cos(state.pitch), reach = room.free(pivot, dx, dy, dz, far);
+    // Quickly in, slowly out again.
+    distance = reach < distance ? reach : distance + (reach - distance) * ease(dt, 4);
+    camera.position.set(pivot.x + dx * distance, pivot.y + dy * distance, pivot.z + dz * distance);
+    camera.rotation.set(state.pitch, -state.yaw, 0, 'YXZ');
+    camera.near = .05;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    state.under = 0;
   }
 
   // ---- camera ----
   const eye = new T.Vector3(), pivot = new T.Vector3();
   const along = (tilt_, t) => eye.set(pivot.x - sin(state.yaw) * cos(tilt_) * t, pivot.y - sin(tilt_) * t, pivot.z + cos(state.yaw) * cos(tilt_) * t);
   // How far back from the pivot the view stays clear of ground, water, stones and houses.
+  // With the camera inside a lake its surface is not in the way.
+  const roof = (x, n, y) => state.under ? flora.solid(x, n, y) : above(x, n, y);
   function clear(tilt_, far, everything) {
     const step = max(.3, far / 24);
     for (let t = step; t < far + step; t += step) {
-      const q = along(tilt_, min(t, far)), gap = min(.32, .12 + t * .1);
-      if (q.y < (everything ? above(q.x, -q.z, q.y) : terrain.top(q.x, -q.z)) + gap || everything && buildings.inside(q.x, q.y, -q.z, .3)) return max(0, t - step);
+      const q = along(tilt_, min(t, far));
+      if (state.under && ground(q.x, -q.z) > state.under - .6) return max(0, t - step);
+      const gap = min(.32, .12 + t * .1);
+      if (q.y < (everything ? roof(q.x, -q.z, q.y) : (state.under ? ground : terrain.top)(q.x, -q.z)) + gap || everything && buildings.inside(q.x, q.y, -q.z, .3)) return max(0, t - step);
     }
     return far;
   }
@@ -316,9 +505,11 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const mode = state.travel && state.travel.t > .8 ? state.travel.mode : state.mode, p = state.body, walks = Boolean(WALK[mode]);
     const wanted = RANGE[state.mode === 'ghost' ? 'ghost' : mode][state.range] * state.zoom * (1 + min(.5, state.speed * (walks ? .012 : .0035)));
     distance += (wanted - distance) * ease(dt, 3.5);
-    const lift = state.mode === 'ghost' ? 0 : walks ? WALK[mode].up * (mode === 'hiker' ? state.seated ? .56 : state.swimming ? .85 : 1 : 1) : lerp(.75, .4, perch);
+    const lift = state.mode === 'ghost' ? 0 : walks ? WALK[mode].up * (state.seated ? .56 : state.swimming ? .85 : 1) : lerp(.75, .4, perch);
     up += (lift - up) * ease(dt, 4);
     pivot.set(p.x, p.y + up, p.z);
+    const level = state.diving || state.mode === 'ghost' && !terrain.frozen ? terrain.water(p.x, -p.z) : 0;
+    state.under = pivot.y < level - (state.mode === 'ghost' ? .3 : .5) ? level : 0;
     let orbit = state.pitch, reach = 0;
     if (distance > .05) {
       // Ground in the way: swing the camera up over it rather than through it.
@@ -330,8 +521,9 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
       reach = clear(orbit, distance, true);
     }
     along(orbit, reach);
-    const floor = above(eye.x, -eye.z, eye.y);
-    eye.y = max(eye.y, floor + .3);
+    if (state.under) eye.y = min(eye.y, state.under - .25);
+    const floor = roof(eye.x, -eye.z, eye.y);
+    eye.y = max(eye.y, floor + (state.under ? .2 : .3));
     camera.position.copy(eye);
     // Keep the animal in the picture, unless you deliberately look up.
     camera.rotation.set(min(state.pitch, orbit + .34 + max(0, state.pitch)), -state.yaw, 0, 'YXZ');
@@ -340,7 +532,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     for (let k = 0; k < 7; k++) {
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      if (CORNERS.every(([x, y]) => { eye.set(x, y, -1).unproject(camera); return eye.y > terrain.top(eye.x, -eye.z) + .01; })) break;
+      if (CORNERS.every(([x, y]) => { eye.set(x, y, -1).unproject(camera); return eye.y > (state.under ? ground : terrain.top)(eye.x, -eye.z) + .01; })) break;
       camera.near *= .55;
     }
   }
@@ -349,18 +541,20 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     if (state.travel) travel(dt);
     if (state.mode === 'ghost') { if (!state.travel) moveGhost(dt); }
     else if (state.mode === 'eagle') moveEagle(dt);
+    else if (state.inside) moveInside(dt);
+    else if (state.diving) moveDiver(dt);
     else moveWalker(dt, state.mode);
-    if (!WALK[state.mode]) { state.swimming = false; wake = 0; }
+    if (!WALK[state.mode]) { state.swimming = state.diving = false; wake = 0; }
     lastYaw = state.yaw;
-    follow(dt);
-    const p = state.body, n = -p.z, floor = above(p.x, n, p.y), light = terrain.light(p.x, n, p.y) * (p.y - floor < 12 && terrain.canopy(p.x, n) > 5 ? .4 : 1);
+    if (state.inside) followInside(dt); else follow(dt);
+    const p = state.body, n = -p.z, floor = above(p.x, n, p.y), light = state.inside ? 0 : terrain.light(p.x, n, p.y) * (p.y - floor < 12 && terrain.canopy(p.x, n) > 5 ? .4 : 1);
     for (const [mode, b] of Object.entries(bodies)) {
-      b.root.visible = mode === state.mode && camera.position.distanceTo(pivot) > .35;
+      b.root.visible = mode === state.mode && camera.position.distanceTo(pivot) > (state.inside ? .55 : .35);
       if (b.root.visible) b.shade(light, camera.position.distanceTo(p));
     }
     uniforms.ripple.value = wake;
     // Plants between the camera and the animal open up around its body.
-    uniforms.peek.value.set(p.x, p.y + PEEK[state.mode][0] * (state.seated ? .55 : 1), p.z, PEEK[state.mode][1]);
+    uniforms.peek.value.set(p.x, p.y + PEEK[state.mode][0] * (state.seated ? .55 : 1), p.z, state.inside ? 0 : PEEK[state.mode][1]);
   }
 
   // Where detail is needed: here, a moment ahead, and at the end of a glide.
@@ -388,5 +582,5 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
   // The middle of the body that is seen, or null.
   const trunk = () => bodies[state.mode]?.root.visible ? {root: bodies[state.mode].root, middle: middle.copy(state.body).setY(state.body.y + PEEK[state.mode][0])} : null;
 
-  return {state, keys, bodies, update, goTo, become, sit, focus, outline, trunk};
+  return {state, keys, bodies, update, goTo, become, dive, focus, outline, trunk};
 }

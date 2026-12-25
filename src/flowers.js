@@ -213,7 +213,7 @@ const fragment = `
   }`;
 
 export function createFlowers(scene, terrain, shared, {trail, stream}, onStone) {
-  const {height, ground, water} = terrain, layers = new Map();
+  const {height, ground, level: water} = terrain, layers = new Map();
 
   function habitat(x, n) {
     const g = ground(x, n), cls = g & 7, tall = (g >> 3) * 2;

@@ -40,6 +40,44 @@ def kind(t):
     return None
 
 
+def slopes():
+    """What keeps a ski jump free of trees: [(line, metres on both sides)] and the outlines of the landing slopes."""
+    lines, areas = [], []
+    for e in geo.load('marks'):
+        t = e.get('tags', {})
+        if e['type'] == 'way' and t.get('piste:type') == 'ski_jump':
+            lines.append(geo.line(e['geometry']))
+        elif e['type'] == 'way' and t.get('sport') == 'ski_jumping' and t.get('leisure') == 'pitch':
+            areas.append(geo.line(e['geometry']))
+    return lines, areas
+
+
+def stands():
+    """Stands for spectators: {building id: (outline, the point they look at, whether they are only a walk behind the rows)}."""
+    lines, out, plans = slopes()[0], {}, {}
+    for e in geo.load('buildings'):
+        for role, pts in geo.rings(e):
+            if role == 'outer':
+                plans[e['id']] = pts[:-1]
+                if e.get('tags', {}).get('building') == 'grandstand':
+                    cx, cy = (sum(v) / len(pts) for v in zip(*pts))
+                    best = None
+                    for (ax, ay), (bx, by) in (s for l in lines for s in zip(l, l[1:])):
+                        t = max(0, min(1, ((cx - ax) * (bx - ax) + (cy - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+                        q = (ax + (bx - ax) * t, ay + (by - ay) * t)
+                        if not best or math.dist(q, (cx, cy)) < best[0]:
+                            best = math.dist(q, (cx, cy)), q
+                    if best and best[0] < 60:
+                        out[e['id']] = pts[:-1], best[1], False
+    # The curved gallery at the back of a horseshoe is a building of its own on the map.
+    for plan, eye, _ in list(out.values()):
+        if len(plan) > 12:
+            for k, pts in plans.items():
+                if k not in out and len(pts) > 12 and sum(min(math.dist(p, q) for q in plan) < 20 for p in pts) == len(pts):
+                    out[k] = pts, eye, True
+    return out
+
+
 def middle(e):
     if e['type'] == 'node':
         return geo.local([(e['lon'], e['lat'])])[0]
@@ -75,6 +113,8 @@ def marks(ground, lines):
         taken.append(q)
         turn = 0 if k in ('iron', 'double', 'dome', 'chimney', 'mast', 'lookout') else heading(q, lines)
         out.append({'k': k, 'p': dm(*q, ground(*q), tall), 't': round(turn * 1000)})
+    for pts, eye, walk in stands().values():
+        out.append({'k': 'stand', 'l': [dm(*q, ground(*q)) for q in pts], 'c': dm(*eye), **({'walk': 1} if walk else {})})
     for e in geo.load('marks'):
         t = e.get('tags', {})
         if e['type'] != 'way':

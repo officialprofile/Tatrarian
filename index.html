@@ -10,6 +10,7 @@
 <body>
   <canvas id="scene" aria-label="Widok Tatr. Przeciągnij, aby się rozejrzeć; dotknij miejsca, aby poznać nazwę."></canvas>
   <div id="labels"></div>
+  <div id="curtain"></div>
   <div id="loading" role="status">Wczytywanie Tatr…</div>
 
   <svg id="compass" viewBox="-50 -50 100 100" role="img" aria-label="Kompas">
@@ -27,7 +28,7 @@
   </div>
 
   <section id="info" aria-label="Informacje" hidden>
-    <button class="close" aria-label="Zamknij">×</button>
+    <button class="close" aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     <h2>Tatrarian</h2>
     <p>Wygenerowane przez Claude Opus 5.6</p>
     <p><a href="https://github.com/officialprofile/Tatrarian" target="_blank" rel="noreferrer">github.com/officialprofile/Tatrarian</a></p>
@@ -37,8 +38,10 @@
       <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>w bok (orzeł: skręt)</dd>
       <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>skręt</dd>
       <dt><kbd>Shift</kbd></dt><dd>szybciej</dd>
-      <dt><kbd>Spacja</kbd></dt><dd>skok (orzeł, duch: w górę)</dd>
-      <dt><kbd>E</kbd> <kbd>Q</kbd></dt><dd>w górę, w dół (orzeł, duch)</dd>
+      <dt><kbd>Spacja</kbd></dt><dd>skok (orzeł, wolna kamera: w górę)</dd>
+      <dt><kbd>E</kbd> <kbd>Q</kbd></dt><dd>w górę, w dół (orzeł, wolna kamera, nurkowanie)</dd>
+      <dt><kbd>E</kbd></dt><dd>wejście do jaskini lub budynku, wyjście</dd>
+      <dt><kbd>G</kbd></dt><dd>głaskanie zwierzęcia</dd>
       <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>odległość kamery</dd>
       <dt><kbd>C</kbd></dt><dd>usiądź, wstań (orzeł: stań na ziemi)</dd>
       <dt><kbd>F</kbd></dt><dd>następna postać</dd>
@@ -47,15 +50,16 @@
       <dt><kbd>Esc</kbd></dt><dd>zamknij okna</dd>
       <dt>przeciągnięcie</dt><dd>rozglądanie się, na dużej mapie przesuwanie</dd>
       <dt>kółko myszy</dt><dd>oddalenie i przybliżenie widoku lub mapy</dd>
-      <dt>kliknięcie</dt><dd>nazwa miejsca, zwierzęcia, kwiatu; na dużej mapie podróż</dd>
+      <dt>dwa kliknięcia</dt><dd>opis miejsca, zwierzęcia, rośliny</dd>
+      <dt>kliknięcie mapy</dt><dd>powiększenie; na dużej mapie podróż</dd>
     </dl>
     <h3>Źródła danych</h3>
     <ul>
       <li>Teren, Polska: <a href="https://www.geoportal.gov.pl" target="_blank" rel="noreferrer">GUGiK, numeryczny model terenu</a></li>
       <li>Teren, Słowacja: <a href="https://www.gku.sk" target="_blank" rel="noreferrer">ÚGKK SR, DMR 5.0</a> (CC BY 4.0)</li>
-      <li>Szlaki, drogi, kolejki, potoki, budynki, nazwy: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> (ODbL)</li>
+      <li>Szlaki, drogi, kolejki, potoki, budynki, plany jaskiń, nazwy: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> (ODbL)</li>
       <li>Wysokość drzew: <a href="https://registry.opendata.aws/dataforgood-fb-forests/" target="_blank" rel="noreferrer">Meta / WRI</a> (CC BY 4.0)</li>
-      <li>Opisy miejsc: <a href="https://pl.wikipedia.org" target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0)</li>
+      <li>Opisy miejsc, głębokości stawów: <a href="https://pl.wikipedia.org" target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0)</li>
       <li>Zdjęcia: <a href="https://commons.wikimedia.org" target="_blank" rel="noreferrer">Wikimedia Commons</a> (autor i licencja przy zdjęciu)</li>
       <li>Obecna pogoda: <a href="https://open-meteo.com" target="_blank" rel="noreferrer">Open-Meteo</a> (CC BY 4.0)</li>
     </ul>
@@ -64,11 +68,14 @@
   <div id="tools">
     <div class="pair">
       <button id="who" class="opens" aria-expanded="false" aria-controls="modes">Orzeł</button>
-      <button id="sit" class="act" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="2.2"/><path d="M8.5 9.5 8 16h6.5l1.5 4.5M8.5 11.5l5 1.5M4 20.5h7"/></svg><span>Usiądź</span></button>
-      <div id="camp" role="group" aria-label="Biwak" hidden>
-        <button id="fire" class="act" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.6 3.6 5 5.4 5 10.2a5 5 0 0 1-10 0c0-2 1-3.2 2-4.2.3 1.5 1 2.3 1.8 2.5C10.5 8.5 10.5 5.5 12 3zM5 21h14"/></svg><span>Ognisko</span></button>
-        <button id="tent" class="act" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 3 20h18zM12 11l-3.5 9M12 11l3.5 9M12 5l1.2-2M12 5l-1.2-2"/></svg><span>Namiot</span></button>
-        <button id="torch" class="act" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5c5.5-3 12.5-3 18 0M12 7.6a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4M12 17v3.5M7.4 15.6 5 18.4M16.6 15.6l2.4 2.8"/></svg><span>Czołówka</span></button>
+      <div id="camp" role="group" aria-label="Biwak, nurkowanie, wejścia" hidden>
+        <button id="pet" class="icon" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12.5V6.2a1.4 1.4 0 0 1 2.8 0v5M10.3 11V4.4a1.4 1.4 0 0 1 2.8 0V11M13.1 11V5.6a1.4 1.4 0 0 1 2.8 0v6M15.9 12V8.4a1.4 1.4 0 0 1 2.8 0v6.1c0 3.9-2.4 6.5-6 6.5-2.7 0-4.2-1.2-5.5-3.3l-2.9-4.6a1.4 1.4 0 0 1 2.3-1.6l.9 1.2"/></svg><span>Pogłaszcz</span></button>
+        <button id="enter" class="icon" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h5.5v16H13M4 12h10M10.5 8.5 14 12l-3.5 3.5"/></svg><span></span></button>
+        <button id="fire" class="icon" aria-label="Ognisko" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.6 3.6 5 5.4 5 10.2a5 5 0 0 1-10 0c0-2 1-3.2 2-4.2.3 1.5 1 2.3 1.8 2.5C10.5 8.5 10.5 5.5 12 3zM5 21h14"/></svg></button>
+        <button id="tent" class="icon" aria-label="Namiot" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 3 20h18zM12 11l-3.5 9M12 11l3.5 9M12 5l1.2-2M12 5l-1.2-2"/></svg></button>
+        <button id="torch" class="icon" aria-label="Czołówka" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5c5.5-3 12.5-3 18 0M12 7.6a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4M12 17v3.5M7.4 15.6 5 18.4M16.6 15.6l2.4 2.8"/></svg></button>
+        <button id="roast" class="icon" aria-label="Kiełbasa na patyku" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 7.8-7.8M10.4 10 16.6 3.8a2.55 2.55 0 0 1 3.6 3.6L14 13.6a2.55 2.55 0 0 1-3.6-3.6zM13.6 9.4l1.6 1.6M16 7l1.6 1.6"/></svg></button>
+        <button id="dive" class="icon" aria-label="Nurkowanie" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0M12 11v9M8.4 16.4 12 20l3.6-3.6"/></svg><span></span></button>
       </div>
     </div>
     <div class="pair">
@@ -83,10 +90,9 @@
   </div>
 
   <div id="modes" role="group" aria-label="Postać" hidden>
-    <button id="fox" aria-pressed="false">Lis</button>
     <button id="eagle" aria-pressed="true">Orzeł</button>
     <button id="hiker" aria-pressed="false">Turysta</button>
-    <button id="ghost" aria-pressed="false">Duch</button>
+    <button id="ghost" aria-pressed="false">Wolna kamera</button>
   </div>
 
   <div id="nameMenu" hidden>
@@ -95,33 +101,38 @@
   </div>
 
   <div id="trailMenu" role="radiogroup" aria-label="Kolory szlaków" hidden>
-    <button id="fading" role="radio" aria-checked="true">zanikające z bliska</button>
-    <button id="steady" role="radio" aria-checked="false">stałe</button>
+    <button id="fade-far" role="radio" aria-checked="true">zanikają z daleka</button>
+    <button id="fade-near" role="radio" aria-checked="false">zanikają z bliska</button>
+    <button id="fade-none" role="radio" aria-checked="false">stałe</button>
   </div>
 
   <div id="skyPanel">
     <div id="dial"></div>
-    <button id="flow" aria-label="Upływ czasu i zmiany pogody" aria-pressed="true"></button>
+    <button id="flow" aria-label="Upływ czasu i zmiany pogody" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M8.5 6v12M15.5 6v12"/><path class="off" d="M8 5.5v13L19 12z"/></svg></button>
     <div id="weather" role="group" aria-label="Pogoda"></div>
-    <button id="now">Teraz w Tatrach</button>
-    <div id="season">
-      <select id="month" aria-label="Miesiąc"></select>
+    <div class="row">
+      <button id="now">Teraz w Tatrach</button>
+      <button id="water" class="icon" aria-pressed="true" aria-label="Woda w jeziorach i rzekach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3.4 4.2 5.8 7.3 5.8 10.7a5.8 5.8 0 0 1-11.6 0C6.2 10.8 8.6 7.7 12 3.5z"/><g class="on"><path d="M9 14.4a3.1 3.1 0 0 0 2.6 3"/></g><g class="off"><path d="M4 4l16 16"/></g></svg></button>
+    </div>
+    <select id="month" aria-label="Miesiąc"></select>
+    <div id="hearing">
       <button id="sound" class="icon" aria-pressed="true" aria-label="Dźwięk"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="on"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></g><g class="off"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/></g></svg></button>
+      <input id="volume" type="range" min="0" max="1" step=".01" value=".75" aria-label="Głośność">
     </div>
   </div>
 
-  <button id="forward" aria-label="Naprzód">▲</button>
-  <button id="zenEnd" class="icon" aria-label="Zakończ zen">×</button>
+  <button id="forward" aria-label="Naprzód"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+  <button id="zenEnd" class="icon" aria-label="Zakończ zen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <div id="gallery" role="dialog" aria-label="Zdjęcia" hidden>
     <img class="photo" alt="">
-    <button class="back" aria-label="Poprzednie zdjęcie">‹</button>
-    <button class="next" aria-label="Następne zdjęcie">›</button>
+    <button class="back" aria-label="Poprzednie zdjęcie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
+    <button class="next" aria-label="Następne zdjęcie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
     <p><a class="credit" target="_blank" rel="noreferrer"></a><span class="count"></span></p>
-    <button class="close" aria-label="Zamknij">×</button>
+    <button class="close" aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
   <div id="mapBox">
     <canvas id="map" tabindex="0"></canvas>
-    <button id="mapClose" aria-label="Zmniejsz mapę">×</button>
+    <button id="mapClose" aria-label="Zmniejsz mapę"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>

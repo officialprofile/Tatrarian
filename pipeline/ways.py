@@ -159,8 +159,8 @@ def packed(streets, areas, ground, simplify, coded):
 
 
 # Rope above the ground at a pylon and at a station, the least room below the rope, the tallest pylon (metres).
-LIFTS = {'cable_car': (26, 7, 10, 70), 'gondola': (12, 5, 6.5, 32), 'chair_lift': (9, 4.5, 5.5, 24), 'drag_lift': (5.5, 3.5, 2.8, 10)}
-SAME = {'mixed_lift': 'gondola', 'platter': 'drag_lift', 't-bar': 'drag_lift', 'j-bar': 'drag_lift', 'goods': 'cable_car'}
+LIFTS = {'cable_car': (26, 7, 10, 70), 'gondola': (12, 5, 6.5, 32), 'chair_lift': (9, 4.5, 5.5, 24), 'drag_lift': (5.5, 3.5, 2.8, 10), 'goods': (12, 4, 4.5, 30)}
+SAME = {'mixed_lift': 'gondola', 'platter': 'drag_lift', 't-bar': 'drag_lift', 'j-bar': 'drag_lift'}
 
 
 def sag(span):
@@ -226,7 +226,7 @@ def lifts(ground, inside):
                 base.insert(k + 1, new[2] - tall)
             else:
                 k += 1
-        seats = number(t.get('aerialway:occupancy')) or {'cable_car': 40, 'gondola': 8, 'chair_lift': 2, 'drag_lift': 1}[kind]
+        seats = number(t.get('aerialway:occupancy')) or {'cable_car': 40, 'gondola': 8, 'chair_lift': 2, 'drag_lift': 1, 'goods': 1}[kind]
         out.append({'k': kind, 'n': t.get('name:pl') or t.get('name', ''), 'o': int(seats),
                     's': [[round(v * 10) for v in r] + [int(0 < q < len(rope) - 1)] for q, r in enumerate(rope)]})
     # Funiculars: the way through the pieces of track from the bottom to the top.

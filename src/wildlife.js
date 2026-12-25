@@ -43,12 +43,13 @@ export const SPECIES = {
 };
 
 const SHELLS = {lynx: 11, bear: 9, deer: 5, chamois: 7, marmot: 9, fox: 12};
-// Walking speed, fleeing speed (m/s) and how close you may come (m).
-const ALARM = {marmot: 1, chamois: 1};
-const PACE = {lynx: [.8, 9, 16], bear: [.9, 5, 14], deer: [1, 9, 28], chamois: [.8, 8, 22], marmot: [.5, 3.2, 12], fox: [1.4, 8, 14]};
+// Walking speed (m/s), half the length and half the width of the body (m).
+const BUILD = {lynx: [.8, .42, .15], bear: [.9, .72, .34], deer: [1, .8, .25], chamois: [.8, .5, .19], marmot: [.5, .2, .1], fox: [1.4, .3, .11]}, BIRD = [0, .06, .05];
+const LONG = 1.5;      // from the middle of the body to the nose, at most
 
-export function createWildlife(scene, terrain, flora, buildings, uniforms, camera, {onAppear}) {
-  let calm = false;
+// you: {body, speed}, in scene coordinates.
+export function createWildlife(scene, terrain, flora, buildings, bridges, uniforms, camera, you, {onAppear}) {
+  let company = null;           // the hiker, when there is one on foot
   const living = [], ready = new Set(), waiting = Object.keys(SPECIES);
   let wait = 3, building;
 
@@ -68,7 +69,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
 
   function add(kind, x, n, herd = {x, n}) {
     const s = SPECIES[kind], winged = s.soars || s.hops, body = winged ? bird(kind, uniforms, {shadow: s.hops}) : quadruped(kind, SPEC[kind], uniforms, SHELLS[kind]);
-    const a = {kind, body, mesh: body.root, x, n, herd, heading: Math.random() * 7, age: 0, rest: Math.random() * 6, speed: 0, turn: 0, flight: null, hop: 1 + Math.random() * 3,
+    const a = {kind, body, mesh: body.root, x, n, herd, heading: Math.random() * 7, age: 0, rest: Math.random() * 6, speed: 0, turn: 0, enjoys: 0, petted: false, curious: Math.random() < .5, flight: null, hop: 1 + Math.random() * 3,
       radius: 50 + Math.random() * 70, alt: 18 + Math.random() * 40, phase: Math.random() * 7};
     // No two animals of a herd are the same size.
     a.mesh.scale.setScalar(winged ? 1 : .86 + Math.random() * .2);
@@ -91,7 +92,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
       const [kind, s] = chosen, [least, most] = s.group, herd = {x, n}, wide = s.hops ? 5 : s.soars ? 30 : kind === 'marmot' ? 7 : 12;
       for (let k = Math.floor(least + Math.random() * (most - least + 1)), tries = 0; k > 0 && tries < 25; tries++) {
         const px = x + (Math.random() - .5) * wide * 2, pn = n + (Math.random() - .5) * wide * 2;
-        if (!s.soars && (terrain.water(px, pn) > terrain.height(px, pn) || steepness(px, pn) > 1.4 || buildings.push({x: px, n: pn}, 1).x !== px)) continue;
+        if (!s.soars && (terrain.water(px, pn) > terrain.height(px, pn) || steepness(px, pn) > 1.4 || buildings.push({x: px, n: pn}, 1).x !== px || bridges.near(px, pn, terrain.height(px, pn), LONG + .3))) continue;
         add(kind, px, pn, herd);
         k--;
       }
@@ -101,6 +102,8 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
   }
 
   const steepness = (x, n) => Math.hypot(terrain.height(x + 2, n) - terrain.height(x - 2, n), terrain.height(x, n + 2) - terrain.height(x, n - 2)) / 4;
+  // Under a bridge an animal stays on the ground.
+  const ground = (x, n) => flora.solid(x, n, -Infinity);
   function move(a, dt) {
     const s = SPECIES[a.kind], m = a.mesh, away = m.position.distanceTo(camera.position);
     if (s.hops) return flit(a, dt, away);
@@ -114,25 +117,22 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
       a.body.shade(terrain.light(x, n, m.position.y), away);
       return;
     }
-    const [walk, run, shy] = PACE[a.kind], dx = a.x - camera.position.x, dn = a.n + camera.position.z, flee = !calm && Math.hypot(dx, dn) < shy;
+    // They know no fear of the hiker: they look up, and the curious ones come closer.
+    const [walk] = BUILD[a.kind], dx = you.body.x - a.x, dn = -you.body.z - a.n, far = company && dt && Math.abs(m.position.y - you.body.y) < 4 ? Math.hypot(dx, dn) : Infinity, met = far < 9;
+    if (a.petted || far < 2.6) a.rest = Math.max(a.rest, 1.5);
+    else if (met && a.curious && you.speed < 2 && a.rest < 4) { a.rest = -1; a.goal = Math.atan2(dx, dn); }
     if ((a.rest -= dt) < -8) {
       a.rest = 4 + Math.random() * 9;
       // Graze on, but stay with the herd.
       const hx = a.herd.x - a.x, hn = a.herd.n - a.n;
       a.goal = Math.hypot(hx, hn) > 14 ? Math.atan2(hx, hn) + (Math.random() - .5) : a.heading + (Math.random() - .5) * 2.4;
     }
-    if (flee) {
-      if (!a.alarmed && a.kind in ALARM) onAppear(a.kind);
-      a.goal = Math.atan2(dx, dn);
-      a.rest = -4;
-      for (const b of living) if (b.herd === a.herd) { b.alarmed = true; b.herd.x = a.x + Math.sin(a.goal) * 45; b.herd.n = a.n + Math.cos(a.goal) * 45; if (b.rest > 0) b.rest = -2; }
-    }
     // Look a few steps ahead: no lakes, walls, trunks, boulders or houses.
-    const want = flee ? run : a.rest > 0 ? 0 : walk, limit = a.kind === 'chamois' ? 1.7 : 1.05, before = a.heading;
+    const want = a.rest > 0 ? 0 : walk, limit = a.kind === 'chamois' ? 1.7 : 1.05, before = a.heading;
     if (want) {
       const bad = h => {
         const x = a.x + Math.sin(h) * 3, n = a.n + Math.cos(h) * 3, p = flora.push({x, n}, .3, true, terrain.height(x, n));
-        return (terrain.water(x, n) > terrain.height(x, n) ? 4 : 0) + Math.max(0, steepness(x, n) - limit) * 3 + (p.x !== x ? 1 : 0) + (buildings.push({x, n}, 1).x !== x ? 3 : 0);
+        return (terrain.water(x, n) > terrain.height(x, n) ? 4 : 0) + Math.max(0, steepness(x, n) - limit) * 3 + (p.x !== x ? 1 : 0) + (buildings.push({x, n}, 1).x !== x ? 3 : 0) + (bridges.near(x, n, m.position.y, LONG) ? 6 : 0);
       };
       let best = null;
       for (const o of [0, .5, -.5, 1, -1, 1.7, -1.7, 2.6]) { const c = bad((a.goal ?? a.heading) + o) + Math.abs(o) * .3; if (!best || c < best.c) best = {c, h: (a.goal ?? a.heading) + o}; }
@@ -142,19 +142,21 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
     if (a.speed < .05) a.speed = 0;
     a.turn += ((dt ? (a.heading - before) / dt : 0) - a.turn) * Math.min(1, dt * 4);
     const next = buildings.push(flora.push({x: a.x + Math.sin(a.heading) * a.speed * dt, n: a.n + Math.cos(a.heading) * a.speed * dt}, .35, true, m.position.y || terrain.height(a.x, a.n)), .4);
-    if (terrain.water(next.x, next.n) > terrain.height(next.x, next.n) + .1) a.goal = a.heading + Math.PI;
+    const onto = bridges.near(next.x, next.n, m.position.y, LONG) && !bridges.near(a.x, a.n, m.position.y, LONG);
+    if (onto || terrain.water(next.x, next.n) > terrain.height(next.x, next.n) + .1) a.goal = a.heading + Math.PI;
     else Object.assign(a, next);
-    m.position.set(a.x, flora.solid(a.x, a.n), -a.n);
+    m.position.set(a.x, ground(a.x, a.n), -a.n);
     m.rotation.y = Math.PI - a.heading;
-    a.body.update(dt, {speed: a.speed, turn: a.turn, height: (x, z) => flora.solid(x, -z), rests: ['fox', 'marmot', 'lynx'].includes(a.kind)});
+    a.body.update(dt, {speed: a.speed, turn: a.turn, height: (x, z) => ground(x, -z), rests: ['fox', 'marmot', 'lynx'].includes(a.kind), pet: a.enjoys += ((a.petted ? 1 : 0) - a.enjoys) * Math.min(1, dt * 3),
+      gaze: met ? -Math.atan2(Math.sin(Math.atan2(dx, dn) - a.heading), Math.cos(Math.atan2(dx, dn) - a.heading)) : undefined});
     a.body.shade(terrain.light(a.x, a.n, m.position.y) * (terrain.canopy(a.x, a.n) > 5 ? .4 : 1), away);
   }
 
-  // Small birds: hop and peck, fly up when you come close, settle on stones, houses' surroundings or treetops.
+  // Small birds: hop and peck, now and then fly up, settle on stones, houses' surroundings or treetops.
   function flit(a, dt, away) {
-    const m = a.mesh, near = !calm && away < (a.kind === 'accentor' ? 4 : 9);
-    if (!a.flight && (near || (a.hop -= dt * .06) < 0)) {
-      const dir = near ? Math.atan2(a.x - camera.position.x, a.n + camera.position.z) + (Math.random() - .5) * 1.4 : Math.random() * 7, d = 12 + Math.random() * 22;
+    const m = a.mesh, near = company && m.position.distanceTo(you.body) < 6;
+    if (!a.flight && !near && (a.hop -= dt * .06) < 0) {
+      const dir = Math.random() * 7, d = 12 + Math.random() * 22;
       const back = Math.hypot(a.herd.x - a.x, a.herd.n - a.n) > 45, x = back ? a.herd.x : a.x + Math.sin(dir) * d, n = back ? a.herd.n : a.n + Math.cos(dir) * d;
       const top = a.kind === 'nutcracker' && flora.treetop(x, n), to = top || {x, n, y: flora.solid(x, n)};
       if (terrain.water(to.x, to.n) > to.y) return;
@@ -173,7 +175,7 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
       if (f.t === 1) { a.flight = null; a.perch = f.to.y; }
     } else {
       // A quick hop now and then.
-      a.rest -= dt;
+      if (!a.petted) a.rest -= dt;
       if (a.rest < 0 && a.perch === undefined) { a.rest = .6 + Math.random() * 3; a.heading += (Math.random() - .5) * 2; a.jump = .22; }
       if (a.jump > 0) { a.jump -= dt; a.x += Math.sin(a.heading) * dt * .9; a.n += Math.cos(a.heading) * dt * .9; }
       const ground = flora.solid(a.x, a.n);
@@ -185,17 +187,24 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
     a.body.shade(terrain.light(a.x, a.n, m.position.y), away * 2);
   }
 
+  // Where (x, n) lies next to the body of a: metres between them, and the way from its spine.
+  function beside(a, x, n) {
+    const [, long, wide] = BUILD[a.kind] || BIRD, k = a.mesh.scale.x, s = Math.sin(a.heading), c = Math.cos(a.heading), u = Math.min(long * k, Math.max(-long * k, (x - a.x) * s + (n - a.n) * c)), dx = x - a.x - s * u, dn = n - a.n - c * u, d = Math.hypot(dx, dn) || .001;
+    return {gap: d - wide * k, dx, dn, d, u, wide: wide * k};
+  }
+
   return {
     living, add, spawn,
-    // unseen: nobody is afraid of a ghost.
-    update(dt, yaw, above, winter, unseen) {
-      calm = unseen;
+    // walker: whether the hiker is about.
+    update(dt, yaw, above, winter, walker) {
+      company = walker;
       prepare(2.5);
       for (let i = living.length - 1; i >= 0; i--) {
         const a = living[i];
         move(a, dt);
         a.age += dt;
-        if (a.mesh.position.distanceTo(camera.position) > 600 || a.age > 240 && a.mesh.position.distanceTo(camera.position) > 60) {
+        // Those on the bed of a drained lake are gone when the water comes back.
+        if (terrain.water(a.x, a.n) > a.mesh.position.y + .6 || a.mesh.position.distanceTo(camera.position) > 600 || a.age > 240 && a.mesh.position.distanceTo(camera.position) > 60) {
           scene.remove(a.mesh);
           a.body.dispose();
           living.splice(i, 1);
@@ -206,6 +215,32 @@ export function createWildlife(scene, terrain, flora, buildings, uniforms, camer
         wait = 7 + Math.random() * 12;
         if (new Set(living.map(a => a.herd)).size < 4 && living.length < 14) spawn(yaw, winter);
       }
+    },
+    // Whoever stands within reach of a hiker at p, scene coordinates: {a, far} or null.
+    closest(p, reach) {
+      let best = null;
+      for (const a of living) {
+        if (SPECIES[a.kind].soars || a.flight || Math.abs(a.mesh.position.y - p.y) > 1.1) continue;
+        const far = beside(a, p.x, -p.z).gap;
+        if (far < reach && (!best || far < best.far)) best = {a, far};
+      }
+      return best;
+    },
+    // Keep a walker out of their bodies; p: {x, n}.
+    push(p, gap, y) {
+      for (const a of living) {
+        if (SPECIES[a.kind].soars || a.flight || Math.abs(a.mesh.position.y - y) > 1.6 || Math.abs(a.x - p.x) > 3 || Math.abs(a.n - p.n) > 3) continue;
+        const {gap: free, dx, dn, d} = beside(a, p.x, p.n);
+        if (free < gap) { p.x += dx / d * (gap - free); p.n += dn / d * (gap - free); }
+      }
+      return p;
+    },
+    beside,
+    // Points on the head, the nape and the back that a hand may stroke, scene coordinates.
+    coat(a, out) {
+      if (SPECIES[a.kind].hops) return out.map((v, i) => v.copy(a.mesh.position).add({x: Math.sin(a.heading) * (.03 - i * .03), y: .13 - i * .015, z: -Math.cos(a.heading) * (.03 - i * .03)}));
+      const {joints: J, stroke} = a.body;
+      return ['head', 'neck', 'chest'].map((k, i) => J[k].localToWorld(out[i].fromArray(stroke[i].map((v, c) => v - J[k].rest[c]))));
     },
     pick(raycaster) {
       // Generous hit spheres: the animals are small on screen.

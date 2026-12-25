@@ -12,6 +12,9 @@ const vertexShader = `${LIGHT} ${PLACE}
   #ifdef MOVING
     attribute vec3 spot, ahead; uniform float pixel, least;
   #endif
+  #ifdef OLD
+    attribute vec3 own; varying vec3 vOwn;
+  #endif
   void main(){
     vec3 p = position, n = normal;
     #ifdef MOVING
@@ -19,17 +22,32 @@ const vertexShader = `${LIGHT} ${PLACE}
       // Far away a little larger than life, or it would be lost.
       p = spot + m * p * clamp(length(shift + spot) * pixel * least, 1., 3.); n = m * n;
     #endif
+    #ifdef OLD
+      vOwn = own;
+    #endif
     vTint = tint; vNormal = n;
     gl_Position = place(p);
     vLit = sunlit(vWorld);
   }`;
 // tint: colour and how much it is glass.
 const fragmentShader = `${LIGHT} ${AIR} varying vec3 vRel, vWorld, vNormal; varying vec4 vTint; varying float vLit;
+  #ifdef OLD
+    varying vec3 vOwn;
+  #endif
   void main(){
-    vec3 n = normalize(vNormal), view = normalize(-vRel);
+    vec3 n = normalize(vNormal), view = normalize(-vRel), base = vTint.rgb;
+    #ifdef OLD
+      // Wood that lay in a lake for decades: worn fibres (own.z runs along them), algae in patches, silt on what is level.
+      vec2 q = vec2(vOwn.x + vOwn.y * .8, vOwn.y * .6 - vOwn.x * .3);
+      vec4 fibre = texture2D(grain, vec2(q.x * 1.9, vOwn.z * .11)), fleck = texture2D(grain, vec2(q.y * 2.6, vOwn.z * .55) + .37), patch_ = texture2D(grain, vec2(q.x * .33, vOwn.z * .21) + .11);
+      base *= .5 + .62 * fibre.a + .4 * fleck.b;
+      base *= 1. - .5 * smoothstep(.02, .004, abs(fibre.r - .5)) * smoothstep(.4, .6, fleck.r);
+      base = mix(base, vec3(.105, .125, .04) * (.5 + fleck.a), .75 * smoothstep(.5, .68, patch_.r + (fleck.g - .5) * .3));
+      base = mix(base, vec3(.2, .165, .11) * (.6 + .7 * fleck.b), smoothstep(.55, .95, n.y) * smoothstep(.35, .6, patch_.b + (fibre.g - .5) * .4) * .8);
+    #endif
     // Snow lies on what is level.
-    float snow = smoothstep(snowLine - 30., snowLine + 30., vWorld.y) * smoothstep(.6, .85, n.y) * .85 * (1. - step(.5, vTint.a));
-    vec3 color = mix(vTint.rgb, vec3(.6, .64, .7), snow) * (sunColor * max(dot(n, sunDir), 0.) * vLit * uncovered(vRel) + ambient() * (.6 + .4 * n.y));
+    float snow = smoothstep(snowLine - 30., snowLine + 30., vWorld.y) * smoothstep(.6, .85, n.y) * .85 * (1. - step(.5, vTint.a)) * step(inLake.x, 0.);
+    vec3 color = mix(base, vec3(.6, .64, .7), snow) * (sunColor * max(dot(n, sunDir), 0.) * vLit * uncovered(vRel) + ambient() * (.6 + .4 * n.y));
     color += vTint.a * (fogColor * .25 * pow(1. - max(dot(n, view), 0.), 2.) + sunColor * vLit * pow(max(dot(reflect(-view, n), sunDir), 0.), 60.) * .6 + vec3(.9, .5, .2) * smoothstep(.5, .95, night));
     gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>

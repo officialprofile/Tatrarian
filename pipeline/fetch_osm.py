@@ -36,6 +36,7 @@ QUERIES = {
         nwr["leisure"~"^(stadium|bird_hide)$"]{BOX}; nwr["sport"="ski_jumping"]{BOX}; nwr["piste:type"="ski_jump"]{BOX};
         nwr["tourism"~"^(attraction|artwork)$"]{BOX}; nwr["waterway"="dam"]{BOX}; way["man_made"~"^(pier|bridge)$"]{BOX};
       ); out geom;''',
+    'caves': f'way["highway"]["tunnel"]{BOX}; out geom;',
 }
 DIR = os.path.join(RAW, 'osm')
 os.makedirs(DIR, exist_ok=True)

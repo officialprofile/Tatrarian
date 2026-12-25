@@ -1,4 +1,4 @@
-// Cable cars, gondolas, chair lifts, ski tows and funiculars: ropes, pylons and cars on the move.
+// Cable cars, gondolas, chair lifts, ski tows, goods lifts of mountain huts and funiculars: ropes, pylons and cars on the move.
 import * as T from 'three';
 import {Solid, solidMaterial} from './solid.js';
 import {ropeGeometry, ropeMaterial} from './ropes.js';
@@ -8,7 +8,7 @@ const {sin, cos, PI, hypot, max, min, sqrt} = Math;
 const KIND = {
   cable_car: {gauge: 9, speed: 9, rope: .07, least: 1.3}, gondola: {gauge: 6, gap: 75, speed: 5, rope: .05, least: 1.5},
   chair_lift: {gauge: 5.4, gap: 26, speed: 2.5, rope: .045}, drag_lift: {gauge: 2.6, gap: 15, speed: 2.6, rope: .025},
-  funicular: {gauge: 3.4, speed: 7}
+  goods: {gauge: 1.8, speed: 4, rope: .035, least: 1.2}, funicular: {gauge: 3.4, speed: 7}
 };
 const STEEL = [.2, .215, .22], DARK = [.045, .05, .055], GLASS = [.03, .045, .055], WHITE = [.5, .5, .48], RED = [.42, .035, .03], YELLOW = [.55, .36, .03], BLUE = [.05, .14, .32], WOOD = [.16, .1, .055];
 const FAR = 9000, MOVING = 5200, WAIT = 40;
@@ -28,6 +28,14 @@ const CAR = {
   },
   gondola(s) { cabin(s, 1.75, 2, 2.1, 1.7, WHITE, RED); },
   cable_car(s, seats) { const l = min(5.2, 2 + seats * .055); cabin(s, 2.4, l, 2.5, 4.2, WHITE, RED); s.beam([0, .05, -l * .45], [0, .05, l * .45], .3, .3, DARK); },
+  goods(s) {
+    // An open crate with a load under a tarpaulin.
+    for (const z of [-.7, .7]) s.beam([0, .05, 0], [0, -1.3, z], .05, .05, STEEL);
+    s.beam([0, -1.95, -.85], [0, -1.95, .85], 1.1, .1, STEEL);
+    for (const x of [-.52, .52]) s.beam([x, -1.62, -.85], [x, -1.62, .85], .06, .56, WOOD);
+    for (const z of [-.82, .82]) s.beam([-.52, -1.62, z], [.52, -1.62, z], .06, .56, WOOD);
+    s.beam([0, -1.5, -.72], [0, -1.5, .72], .9, .6, BLUE);
+  },
   drag_lift(s) { s.beam([0, .05, 0], [0, -1.9, .5], .035, .035, DARK); s.beam([-.35, -1.95, .5], [.35, -1.95, .5], .06, .06, WOOD); },
   funicular(s) {
     // Runs on the ground: three stepped compartments.

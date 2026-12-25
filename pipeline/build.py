@@ -149,6 +149,13 @@ def polygon(rings_):
     return poly
 
 
+def line_shape(pts):
+    line = ogr.Geometry(ogr.wkbLineString)
+    for x, y in pts:
+        line.AddPoint_2D(x, y)
+    return line
+
+
 def raster(shape, transform, polygons):
     mem = gdal.GetDriverByName('MEM').Create('', shape[1], shape[0], 1, gdal.GDT_Byte)
     mem.SetGeoTransform(transform)
@@ -165,7 +172,12 @@ def raster(shape, transform, polygons):
 def clearings(cover, paved):
     """Nothing grows within 3 m of a building or on the paved areas (class 6, canopy code 1: BUILT in terrain.js)."""
     plans = [polygon([pts]) for pts in paved] + [polygon([pts]).Buffer(3, 2) for e in geo.load('buildings') for role, pts in geo.rings(e) if role == 'outer']
-    cover[raster((H, W), (-CELL / 2, CELL, 0, -CELL / 2, 0, CELL), plans).ReadAsArray() > 0] = 6 | 1 << 3
+    grid = (-CELL / 2, CELL, 0, -CELL / 2, 0, CELL)
+    # Run-ups and landing slopes of ski jumps are mown grass.
+    lines, areas = marks_.slopes()
+    runs = [line_shape(pts).Buffer(9, 2) for pts in lines] + [polygon([pts]).Buffer(5, 2) for pts in areas]
+    cover[raster((H, W), grid, runs).ReadAsArray() > 0] = 3
+    cover[raster((H, W), grid, plans).ReadAsArray() > 0] = 6 | 1 << 3
     return cover
 
 
@@ -489,12 +501,14 @@ def boxes(p, depth=2):
     return [r for h in best[1] for r in boxes(h, depth - 1)]
 
 
-def buildings():
+def buildings(lifts):
     """Rectangles: centre x, y, width, length (dm), turn (mrad), wall height (dm), type."""
-    out = []
+    out, seats = [], marks_.stands()
     for e in geo.load('buildings'):
         t = e.get('tags', {})
         use = t.get('building', 'yes')
+        if e['id'] in seats:                             # see marks.py
+            continue
         hut = t.get('tourism') in ('alpine_hut', 'wilderness_hut')
         if use in ('ruins', 'construction', 'no'):
             continue
@@ -534,6 +548,11 @@ def buildings():
                 x0, y0, x1, y1 = max(parts, key=size)
                 u, v = ((x0 + x1) / 2, y0) if y1 - y0 > x1 - x0 else (x0, (y0 + y1) / 2)
                 out.append((u * c - v * s_, u * s_ + v * c, 5, 5, angle, 15, kind_))
+    # The shed at the foot of a goods lift is not on the map.
+    for q in lifts:
+        if q['k'] == 'goods':
+            (x, y, _, _), (u, v, _, _) = sorted((q['s'][0], q['s'][-1]), key=lambda p: p[2])
+            out.append((x / 10, y / 10, 5, 7, math.atan2(v - y, u - x) - math.pi / 2, 3.4, TIMBER))
     a = np.array(out)
     a[:, 4] = np.mod(a[:, 4], math.pi) * 1000
     a[:, [0, 1, 2, 3, 5]] *= 10
@@ -581,7 +600,7 @@ def main():
     t = trails()
     dump('trails.json', t)
     dump('streams.json', water)
-    count = buildings()
+    count = buildings(lifts)
     meta = {'cell': CELL, 'chunk': CHUNK, 'nx': NX, 'ny': NY, 'coarse': COARSE, 'x0': X0, 'y0': Y0,
             'min': float(height.min()), 'max': float(height.max()), **report}
     dump('meta.json', meta)

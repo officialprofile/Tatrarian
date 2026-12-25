@@ -42,13 +42,15 @@ function anatomy(d) {
     bone(name, 'head', root);
     return {...leaf(name, root, [s * out, 1, -back], [s * (e.turn ?? .4), 0, 1], l, e), tip: [root[0] + s * l * out / hypot(out, 1, back), root[1] + l / hypot(out, 1, back), root[2] - l * back / hypot(out, 1, back)]};
   });
-  // Legs. Front: shoulder, elbow (points back), wrist, toes. Hind: hip, knee (points forward), hock, toes.
+  // Legs. Front: shoulder, elbow (points back), wrist, toes; from the elbow down a straight column.
+  // Hind: hip, knee (points forward), hock, toes. Hoofed animals stand on long, upright feet: wrist and hock are high.
+  const [wrist, hock] = legs.hoofed ? [.36, .4] : [.22, .31];
   const feet = {};
   for (const [side, s] of [['L', 1], ['R', -1]]) {
     const w = legs.wide, F = legs.front, H = legs.hind, fy = shoulder - chest[1] * .25;
-    const f = [[s * w, fy, zs * .72], [s * w * 1.02, fy * .66, zs * .72 - fy * .13], [s * w * .95, fy * .22, zs * .72 + fy * .01], [s * w * .95, legs.paw * .8, zs * .72 + fy * .05]];
+    const f = [[s * w, fy, zs * .72], [s * w * 1.02, fy * .67, zs * .72 - fy * .1], [s * w * .95, fy * wrist, zs * .72 - fy * .08], [s * w * .95, legs.paw * .8, zs * .72 - fy * .06]];
     const hy_ = hip - rump[1] * .1;
-    const h = [[s * w * .98, hy_, zh * .85], [s * w * 1.08, hy_ * .62, zh * .85 + hy_ * .2], [s * w * .98, hy_ * .31, zh * .85 - hy_ * .16], [s * w * .98, legs.paw * .8, zh * .85 - hy_ * .09]];
+    const h = [[s * w * .98, hy_, zh * .85], [s * w * 1.08, hy_ * .66, zh * .85 + hy_ * .12], [s * w * .98, hy_ * hock, zh * .85 - hy_ * .13], [s * w * .98, legs.paw * .8, zh * .85 - hy_ * .1]];
     for (const [key, j, r, up] of [['f', f, F, 'chest'], ['h', h, H, 'hips']]) {
       const [A, B, C] = ['U', 'M', 'D'].map(k => key + side + k);
       bone(A, up, j[0]);
@@ -60,7 +62,7 @@ function anatomy(d) {
       add(B, 'lower', j[1], j[2], [r[1], r[2]]);
       add(C, 'foot', j[2], j[3], [r[2], r[2] * .95]);
       add(C, 'paw', [j[3][0], legs.paw * .75, j[3][2]], [j[3][0], legs.paw * .62, j[3][2] + legs.paw * 1.5], [legs.paw * .95, legs.paw * .75], {s: [.9, .8, 1]});
-      add(B, 'lower', j[2], null, r[2] * 1.15);
+      if (!legs.hoofed) add(B, 'lower', j[2], null, r[2] * 1.15);
       if (legs.toes) for (let t = 0; t < legs.toes; t++) {
         const q = (t + .5) / legs.toes * 2 - 1;
         add(C, 'paw', [j[3][0] + q * legs.paw * .78, legs.paw * .46, j[3][2] + legs.paw * (2.15 - q * q * .4)], null, legs.paw * 1.15 / legs.toes + legs.paw * .12, {fine: true});
@@ -81,7 +83,7 @@ function anatomy(d) {
   // Points on the skin: the nose, an eye, and the line of the mouth from corner to corner.
   const skin = (from, dir) => surfacePoint(parts, d.blend, from, dir), look = head.look || [.78, .3, .62], lip = t => [0, lerp(m0[1] - r0 * .52, m1[1] - r1 * .5, t), lerp(m0[2] + r0 * .1, m1[2], t)];
   const side = [head.grin ?? .15, .45, .75, 1].map(t => skin(lip(t), [1, -.12, t > .9 ? .55 : 0])), mouth = [...side, skin(lip(1), [0, -.12, 1]), ...side.reverse().map(([x, y, z]) => [-x, y, z])];
-  return {bones, parts, feet, ears, mouth, look, nose: skin(m1, [0, .42, 1]), eye: skin([0, hy + R * .1, hz + R * .4], look)};
+  return {bones, parts, feet, ears, mouth, look, nose: skin(m1, [0, .42, 1]), stroke: [skin([0, hy, hz], [0, 1, -.25]), skin(mix(n0, n1, .45), [0, 1, 0]), skin([0, spineY, zs * .1], [0, 1, 0])], eye: skin([0, hy + R * .1, hz + R * .4], look)};
 }
 
 // An ear: a cupped leaf with a back and a hollow front. base: width at the root, belly: where it is
@@ -153,38 +155,36 @@ export function quadruped(species, d, uniforms, shells = 0) {
   // ---- movement ----
   const angle = (from, to) => { const a = atan2(to[2] - from[2], to[1] - from[1]); return a < 0 ? a + TAU : a; };
   const legs = Object.entries(shape.feet).map(([key, {names, j, front}]) => ({key, front, left: key[1] === 'L', bones: names.map(n => J[n]),
-    rest: j, lengths: [0, 1, 2].map(i => hypot(j[i + 1][1] - j[i][1], j[i + 1][2] - j[i][2])), angles: [0, 1, 2].map(i => angle(j[i], j[i + 1])), down: true}));
+    rest: j, lengths: [0, 1, 2].map(i => hypot(j[i + 1][1] - j[i][1], j[i + 1][2] - j[i][2])), angles: [0, 1, 2].map(i => angle(j[i], j[i + 1])), lean: atan2(j[3][2] - j[0][2], j[0][1] - j[3][1]), root: J[names[0]].position.z}));
   const legLength = d.hip * .92, v = new T.Vector3(), tails = Object.keys(J).filter(n => /^tail/.test(n)).map(n => J[n]);
-  let phase = 0, clock = Math.random() * 50, idle = 0, pitch = 0, roll = 0, sit = 0, swimming = 0, flying = 0, pace = 0, look = 0;
+  let phase = 0, clock = Math.random() * 50, idle = 0, pitch = 0, roll = 0, sit = 0, pace = 0, look = 0;
 
-  // speed (m/s), turn (rad/s), air (airborne), depth (m of water), rise (vertical speed),
-  // height(x, z): ground in scene coordinates. onStep(leg) is called as a paw lands.
-  function update(dt, {speed = 0, turn = 0, air = false, swim = false, height, rests = true, sit: seated = false, onStep}) {
+  // speed (m/s), turn (rad/s), height(x, z): ground in scene coordinates; rests: sits down when it has stood for a while.
+  // gaze: angle to what it looks at; pet: how much it enjoys being stroked, 0-1.
+  function update(dt, {speed = 0, turn = 0, height, rests = true, gaze: aim, pet = 0}) {
     clock += dt;
     pace += (speed - pace) * min(1, dt * 8);
-    idle = speed || air || swim ? 0 : idle + dt;
-    sit += ((seated || rests && idle > 7 ? 1 : 0) - sit) * min(1, dt * 2.5);
-    swimming += ((swim ? 1 : 0) - swimming) * min(1, dt * 5);
-    flying += ((air ? 1 : 0) - flying) * min(1, dt * 12);
+    idle = speed ? 0 : idle + dt;
+    sit += ((rests && idle > 7 ? 1 : 0) - sit) * min(1, dt * 2.5);
     const f = pace / legLength;                                   // speed in leg lengths per second
     const run = smooth(f, 9, 20), trot = smooth(f, 3, 6), move = smooth(f, .1, 1.2);
-    const stride = legLength * lerp(lerp(1.5, 2.6, trot), 6.2, run), sweep = min(stride * .62, legLength * lerp(.95, 1.25, run)), duty = sweep / stride;
-    if (!swim) phase += dt * pace / stride; else phase += dt * (1.1 + pace * .4);
+    const stride = legLength * lerp(lerp(1.06, 2, trot), 5.2, run), sweep = legLength * lerp(lerp(.66, .8, trot), 1.1, run), duty = sweep / stride;
+    phase += dt * pace / stride;
     const wave = phase * TAU;
 
     // Lean with the ground under the four feet.
     const under = legs.map(l => { v.set(l.rest[0][0], 0, l.rest[3][2]); root.localToWorld(v); return height(v.x, v.z) - root.position.y; });
     const mean = pick => { let s = 0, c = 0; legs.forEach((l, i) => { if (pick(l)) { s += under[i]; c++; } }); return s / c; };
     const front = mean(l => l.front), back = mean(l => !l.front), left = mean(l => l.left), right = mean(l => !l.left);
-    const calm = 1 - max(swimming, flying * .7), ease = min(1, dt * 10);
-    pitch += (atan2(front - back, d.len) * calm - pitch) * ease;
-    roll += (atan2(left - right, d.legs.wide * 2) * .55 * calm - roll) * ease;
+    const ease = min(1, dt * 10);
+    pitch += (atan2(front - back, d.len) - pitch) * ease;
+    roll += (atan2(left - right, d.legs.wide * 2) * .55 - roll) * ease;
     const bounce = move * (abs(sin(wave)) * .025 * trot * (1 - run) + run * .07 * sin(wave + .6)) * legLength * 3;
     const breath = sin(clock * 2.1) * .004 * d.hip;
-    const y = (front + back) / 2 * calm - abs(sin(pitch)) * legLength * .12 + bounce + breath - sit * d.hip * (d.rear ? .2 : .3) - move * .03 * legLength - run * .06 * legLength;
-    J.trunk.position.y = J.trunk.rest[1] + y * calm + (swimming ? swimming * breath * 3 : 0);
+    const y = (front + back) / 2 - abs(sin(pitch)) * legLength * .12 + bounce + breath - sit * d.hip * (d.rear ? .2 : .3) - move * .03 * legLength - run * .06 * legLength;
+    J.trunk.position.y = J.trunk.rest[1] + y;
     // Marmots stand up on their hind legs to keep watch.
-    const upright = d.rear ? sit : 0, lift = sit * (d.rear || .85) + run * sin(wave + .4) * .1 + swimming * .16 + flying * .12;
+    const upright = d.rear ? sit : 0, lift = sit * (d.rear || .85) + run * sin(wave + .4) * .1;
     const flex = run * sin(wave - .5) * .2;
     J.trunk.rotation.set(-pitch * .96 - lift, 0, roll - turn * .06 * (1 + run), 'YXZ');
     J.hips.rotation.x = -flex + sit * -.15;
@@ -193,15 +193,15 @@ export function quadruped(species, d, uniforms, shells = 0) {
 
     // Look around when standing, steady the head when moving.
     const gaze = (1 - move) * (sin(clock * .31) * .55 + sin(clock * .83) * .2) * (sin(clock * .11) > -.3 ? 1 : .2);
-    look += (gaze + turn * .35 - look) * min(1, dt * 3);
-    J.neck.rotation.set((pitch + lift) * (d.rear ? .45 : .55) + run * .16 - sit * .12 - swimming * .35 + sin(wave * 2) * .03 * trot, look * .5, 0);
-    J.head.rotation.set((pitch + lift) * .4 + run * .12 - swimming * .05 + (1 - move) * sin(clock * .19) * .1, look * .5, sin(clock * .23) * .06 * (1 - move));
+    look += ((aim === undefined ? gaze : clamp(aim, -1.15, 1.15)) + turn * .35 - look) * min(1, dt * 3);
+    J.neck.rotation.set((pitch + lift) * (d.rear ? .45 : .55) + run * .16 - sit * .12 + sin(wave * 2) * .03 * trot, look * .5, 0);
+    J.head.rotation.set((pitch + lift) * .4 + run * .12 + (1 - move) * sin(clock * .19) * .1 + pet * (.14 + .05 * sin(clock * 1.9)), look * .5, sin(clock * .23) * .06 * (1 - move) + pet * .13 * sin(clock * .9));
     // Ears turn to a sound now and then and lie back in a run.
-    [J.earL, J.earR].forEach((b, i) => { b.rotation.set(-run * .5 - swimming * .3, 0, (i ? 1 : -1) * run * .15 + (sin(clock * .7 + i * 2.1) > .9 ? sin(clock * 24) * .12 : 0)); });
+    [J.earL, J.earR].forEach((b, i) => { b.rotation.set(-run * .5 - pet * .35, 0, (i ? 1 : -1) * run * .15 + (sin(clock * .7 + i * 2.1) > .9 ? sin(clock * 24) * .12 : 0)); });
     tails.forEach((b, i) => {
       const k = i / max(1, tails.length - 1);
-      b.rotation.x = (d.tail.carry ?? 0) * (i ? .3 : 1) * (1 - .8 * run) + run * (i ? .02 : .12) * sin(wave - i * .8) + sin(clock * 1.3 - i) * .03 + sit * (i ? -.08 : lift + .15 + atan2(d.tail.fall?.[0] ?? .5, .86)) + swimming * (i ? .16 : .35);
-      b.rotation.y = sin(clock * 1.5 - i * .7) * .1 * (1 - run) + sin(wave - i * .9) * .09 * move - turn * .22 + sit * (.3 + .35 * k);
+      b.rotation.x = (d.tail.carry ?? 0) * (i ? .3 : 1) * (1 - .8 * run) + run * (i ? .02 : .12) * sin(wave - i * .8) + sin(clock * 1.3 - i) * .03 + sit * (i ? -.08 : lift + .15 + atan2(d.tail.fall?.[0] ?? .5, .86));
+      b.rotation.y = sin(clock * 1.5 - i * .7) * .1 * (1 - run) + pet * sin(clock * 7 - i * .6) * .16 + sin(wave - i * .9) * .09 * move - turn * .22 + sit * (.3 + .35 * k);
     });
 
     // Every foot stays where it lands: the leg is solved from hip to ground.
@@ -212,33 +212,24 @@ export function quadruped(species, d, uniforms, shells = 0) {
       let c = phase + lerp(lerp(walk, trotting, trot), gallop, run);
       c -= Math.floor(c);
       const planted = c < duty, s = planted ? c / duty : (c - duty) / (1 - duty);
-      if (planted && !l.down && move > .3 && !air && !swim) onStep?.(l);
-      l.down = planted;
       const reach = planted ? .5 - s : smooth(s, 0, 1) - .5, arc = planted ? 0 : sin(s * PI);
-      let z = l.rest[3][2] + move * reach * sweep, h = move * arc * legLength * lerp(.17, .34, run), tilt = move * (planted ? max(0, s - .6) * 1.1 : (1 - s) * 1.25 * (l.front ? -1 : 1) * .9);
+      let z = l.rest[3][2] + move * reach * sweep; const h = move * arc * legLength * lerp(.17, .34, run), fold = planted ? 0 : move * sin(PI * s ** .75) * (l.front ? lerp(.95, 1.3, run) : lerp(.6, .9, run));
       v.set(l.rest[0][0], 0, z);
       root.localToWorld(v);
       let ground = height(v.x, v.z) - root.position.y;
-      if (swimming > .01) {                                       // paddle
-        const w = wave + (l.left === l.front ? 0 : PI);
-        z = lerp(z, l.rest[3][2] + cos(w) * legLength * .35, swimming);
-        ground = lerp(ground, legLength * .1 + max(0, sin(w)) * legLength * .3, swimming);
-        h *= 1 - swimming;
-      }
-      if (flying > .01) {
-        ground = lerp(ground, legLength * .3, flying);
-        z = lerp(z, l.rest[3][2] + (l.front ? .5 : -.62) * legLength, flying);
-      }
       if (l.front && upright > .01) {                             // paws held at the chest
         ground = lerp(ground, y + shape.feet.fL.j[0][1] * .95, upright);
         z = lerp(z, d.len * .28, upright);
       }
       if (!l.front) z += sit * d.len * (d.rear ? .3 : .5);
-      const parent = l.front ? J.chest : J.hips, joint = l.bones[0].getWorldPosition(v);
+      // The shoulder blade glides along the ribs with the leg.
+      l.bones[0].position.z = l.root + move * reach * sweep * (l.front ? .24 : .08);
+      l.bones[0].updateWorldMatrix(false, false);
+      const joint = l.bones[0].getWorldPosition(v);
       root.worldToLocal(joint);
       const hip = [0, joint.y, joint.z], toe = [0, ground + h + d.legs.paw * .8, z];
-      // Pastern: from ankle to toes, tilting as the paw rolls off.
-      const a3 = l.angles[2] + tilt * (l.front ? .8 : -.55) + (l.front ? 0 : sit * (d.rear ? .95 : -1.15)) + (l.front ? upright * .8 : 0);
+      // The foot leans with the whole leg while it carries and folds back when it swings forward.
+      const lean = atan2(toe[2] - hip[2], hip[1] - toe[1]) - l.lean, a3 = l.angles[2] - lean * move + fold + (l.front ? 0 : sit * (d.rear ? .95 : -1.15)) + (l.front ? upright * .8 : 0);
       let ay = toe[1] - cos(a3) * l.lengths[2], az = toe[2] - sin(a3) * l.lengths[2];
       const [A, B] = l.lengths;
       let D = hypot(ay - hip[1], az - hip[2]);
@@ -254,7 +245,7 @@ export function quadruped(species, d, uniforms, shells = 0) {
       l.bones[2].rotation.x = wrap(t3 - t2);
     });
   }
-  return {...it, update, get sitting() { return sit; }, height: d.hip + d.rump[1]};
+  return {...it, stroke: shape.stroke, update, get sitting() { return sit; }, height: d.hip + d.rump[1]};
 }
 
 // ---- species (metres) ----
@@ -309,7 +300,7 @@ export const SPEC = {
   deer: {hip: 1.04, shoulder: 1.03, len: 1.0, chest: [.155, .265], belly: [.16, .215], rump: [.16, .2],
     neck: {len: .52, up: .95, r: [.16, .088]}, head: {len: .35, r: .086, wide: .86, muzzle: [.062, .042], low: .16, drop: .3, cheek: .56, snub: .82, look: [.86, .24, .44], eyes: .17, nose: .56,
       ear: {len: .2, wide: .047, at: [.78, .5, -.3], out: 1, back: .3, turn: .8, base: .4, belly: .45, round: 1.5, cup: .6}},
-    legs: {wide: .12, paw: .026, front: [.085, .043, .025], hind: [.12, .05, .026]}, tail: {len: .15, r: [.035, .018], fall: [1.2]},
+    legs: {hoofed: true, wide: .12, paw: .026, front: [.085, .043, .025], hind: [.12, .05, .026]}, tail: {len: .15, r: [.035, .018], fall: [1.2]},
     cell: .021, blend: .032, fur: .016, density: 150,
     paint(p, n, tag, a) {
       const RED = '#7c5133', GREY = '#5c4636', t = ahead(p, a);
@@ -326,7 +317,7 @@ export const SPEC = {
   chamois: {hip: .72, shoulder: .7, len: .62, chest: [.122, .19], belly: [.125, .16], rump: [.122, .155],
     neck: {len: .29, up: .95, r: [.112, .07]}, head: {len: .21, r: .062, wide: .92, muzzle: [.044, .029], low: .18, drop: .35, cheek: .54, snub: .84, look: [.8, .28, .52], eyes: .18, nose: .52,
       ear: {len: .115, wide: .027, at: [.7, .55, -.45], out: .4, back: .3, turn: .5, base: .45, belly: .4, round: 1.4, cup: .6}},
-    legs: {wide: .088, paw: .024, front: [.06, .035, .021], hind: [.083, .038, .021]}, tail: {len: .08, r: [.026, .014], fall: [1.2]},
+    legs: {hoofed: true, wide: .088, paw: .024, front: [.06, .035, .021], hind: [.083, .038, .021]}, tail: {len: .08, r: [.026, .014], fall: [1.2]},
     cell: .0165, blend: .024, fur: .022, density: 150,
     paint(p, n, tag, a) {
       if (tag === 'ear') return ['#5b4431', .25];

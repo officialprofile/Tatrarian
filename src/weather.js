@@ -2,19 +2,19 @@
 import * as T from 'three';
 
 //        clouds: cover of the sky, haze: fog density factor, dim: how much sun is lost,
-//        next: what may follow when the weather is left to itself (cold: snow, in the cold months;
+//        puffs: how many small low clouds there are, next: what may follow when the weather is left to itself (cold: snow, in the cold months;
 //        calm: the sea of clouds, now and then on a morning of autumn or winter)
 export const WEATHER = {
-  sun:    {n: 'słońce', icon: '☀', clouds: .2, haze: 1, dim: 0, wind: 1, next: ['cloudy']},
-  cloudy: {n: 'chmury', icon: '☁', clouds: .75, haze: 1.6, dim: .55, wind: 1.2, next: ['rain', 'fog', 'sun', 'sun', 'cold']},
-  fog:    {n: 'mgła', icon: '≋', clouds: .9, haze: 32, dim: .75, wind: .4, next: ['calm', 'cloudy', 'cloudy', 'sun', 'sun']},
-  sea:    {n: 'morze chmur', icon: '⛰', clouds: .05, haze: .7, dim: 0, wind: .5, sea: 1650, next: ['sun', 'fog']},
-  rain:   {n: 'deszcz', icon: '☂', clouds: 1, haze: 5, dim: .8, wind: 1.3, rain: 1, next: ['storm', 'cloudy', 'fog']},
-  storm:  {n: 'burza', icon: '⚡', clouds: 1, haze: 6, dim: .88, wind: 2, rain: 1.4, thunder: 1, next: ['rain', 'cloudy']},
-  snow:   {n: 'śnieg', icon: '❄', clouds: 1, haze: 9, dim: .65, wind: 1.1, snow: 1, snowLine: 800, next: ['cloudy', 'fog']}
+  sun:    {n: 'słońce', icon: 'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4', clouds: .2, haze: 1, dim: 0, wind: 1, puffs: .09, next: ['cloudy']},
+  cloudy: {n: 'chmury', icon: 'M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.4 1.02A4 4 0 0 1 17.5 18.5z', clouds: .75, haze: 1.6, dim: .5, wind: 1.2, puffs: 1, next: ['rain', 'fog', 'sun', 'sun', 'cold']},
+  fog:    {n: 'mgła', icon: 'M3 7c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0M3 12c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0M3 17c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0', clouds: .9, haze: 32, dim: .75, wind: .4, next: ['calm', 'cloudy', 'cloudy', 'sun', 'sun']},
+  sea:    {n: 'morze chmur', icon: 'M4.5 13.5 9 6l3 4.5L14 8l5.5 5.5M3 18c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0', clouds: .05, haze: .7, dim: 0, wind: .5, sea: 1650, next: ['sun', 'fog']},
+  rain:   {n: 'deszcz', icon: 'M7 14.5a4 4 0 0 1-.4-7.98 5.5 5.5 0 0 1 10.5.9 3.6 3.6 0 0 1-.1 7.08zM8 18l-1 2.8M12.5 18l-1 2.8M17 18l-1 2.8', clouds: 1, haze: 5, dim: .8, wind: 1.3, rain: 1, puffs: .5, next: ['storm', 'cloudy', 'fog']},
+  storm:  {n: 'burza', icon: 'M13.5 2.5 5.5 13.5h6l-1 8 8-11h-6z', clouds: 1, haze: 6, dim: .88, wind: 2, rain: 1.4, thunder: 1, puffs: .45, next: ['rain', 'cloudy']},
+  snow:   {n: 'śnieg', icon: 'M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5M9.5 4 12 6.5 14.5 4M9.5 20l2.5-2.5 2.5 2.5', clouds: 1, haze: 9, dim: .65, wind: 1.1, snow: 1, snowLine: 800, next: ['cloudy', 'fog']}
 };
 // Resting values: no snow lying below the summits, the sea of clouds far below the valleys.
-const CALM = {clouds: 0, haze: 1, dim: 0, wind: 1, rain: 0, snow: 0, thunder: 0, sea: 600, snowLine: 3000};
+const CALM = {clouds: 0, haze: 1, dim: 0, wind: 1, rain: 0, snow: 0, thunder: 0, puffs: 0, sea: 600, snowLine: 3000};
 const FIELDS = Object.keys(CALM), HOLD = [45, 85], CHANGE = 22, SETTLE = 3;      // the sea of clouds takes longer to gather and to go
 
 // The weather now is a blend on its way from one preset to another.
@@ -102,6 +102,7 @@ export function createPrecipitation(scene) {
     fragmentShader: 'uniform float opacity; void main(){ gl_FragColor = vec4(.82, .86, .92, opacity); }'
   }));
   lines.frustumCulled = false;
+  lines.renderOrder = 6;                       // after the water, or it would paint over the drops in front of it
   lines.visible = false;
   scene.add(lines);
 

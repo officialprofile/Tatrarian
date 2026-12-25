@@ -9,5 +9,7 @@ $PY fetch_sk.py
 $PY fetch_osm.py
 $PY fetch_canopy.py
 $PY build.py
+$PY lakes.py
+$PY caves.py
 $PY fetch_wiki.py
 cd .. && npm test

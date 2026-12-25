@@ -104,7 +104,7 @@ export function hiker(uniforms) {
   const v = new T.Vector3(), elbow = new T.Vector3(), wrap = q => atan2(sin(q), cos(q));
   let seat = 0, phase = 0, clock = 0, pace = 0, swimming = 0, flying = 0, pitch = 0, look = 0, still = 0, stroke = 0, low = 0;
 
-  function update(dt, {speed = 0, turn = 0, air = false, swim = false, sit = false, height, onStep, onStroke}) {
+  function update(dt, {speed = 0, turn = 0, air = false, swim = false, sit = false, hold, stoop = 0, height, onStep, onStroke}) {
     it.seat = seat = clamp(seat + (sit ? dt : -dt) / (swim ? .3 : .95), 0, 1);
     const down = smooth(seat, 0, 1);
     clock += dt;
@@ -147,20 +147,23 @@ export function hiker(uniforms) {
     const trunk = loop(TRUNK, stroke), tread = clock * 2.6, prone = [lerp(.62, trunk[0], along), lerp(-.06, trunk[1], along), lerp(-.22, trunk[2], along)];
     const lean = .05 * move + run * .16 + max(0, pitch) * .5 + min(0, pitch) * .22;
     h.position.y -= swimming * lerp(.36 + sin(tread) * .012, .235 - .025 * sin((stroke - .3) * TAU), along);
-    h.rotation.set(lean * .4 + swimming * prone[0], fore * -.09, over * .035, 'YXZ');
+    // Under a low roof: knees bent, the back bowed, the eyes still on the way.
+    h.position.y -= stoop * .3;
+    h.position.z -= stoop * .12;
+    h.rotation.set(lean * .4 + swimming * prone[0] + stoop * .5, fore * -.09, over * .035, 'YXZ');
     if (down) {
       // Sitting down: the hips go back and down behind the feet, the trunk leans over them on the way.
       h.position.y = lerp(h.position.y, at(-BACK) + .16, down);
       h.position.z = -BACK * down;
       h.rotation.x += down * -.12 + sin(PI * down) * .62;
     }
-    J.spine.rotation.set(down * .2 + lean * .4 + swimming * prone[1] * .5, fore * .09, over * -.025);
-    J.chest.rotation.set(down * .17 + lean * .35 + sin(clock * 1.6) * .008 + swimming * prone[1] * .5, fore * lerp(.1, .17, run) - turn * .04, over * -.01);
+    J.spine.rotation.set(stoop * .28 + down * .2 + lean * .4 + swimming * prone[1] * .5, fore * .09, over * -.025);
+    J.chest.rotation.set(stoop * .22 + down * .17 + lean * .35 + sin(clock * 1.6) * .008 + swimming * prone[1] * .5, fore * lerp(.1, .17, run) - turn * .04, over * -.01);
     const idle = 1 - move;
     look += ((idle * sin(clock * .27) * .6 * (still > 2 ? 1 : 0) + turn * .3) - look) * min(1, dt * 2.5);
-    J.neck.rotation.set(-lean * .5 - down * .1 - sin(PI * down) * .25 + swimming * prone[2], look * .4 - fore * .1, 0);
+    J.neck.rotation.set(stoop * -.4 - lean * .5 - down * .1 - sin(PI * down) * .25 + swimming * prone[2], look * .4 - fore * .1, 0);
     face.update(dt);
-    J.head.rotation.set(-lean * .5 + pitch * -.15 * S + swimming * prone[2] * 1.1, look * .6, 0);
+    J.head.rotation.set(stoop * -.45 - lean * .5 + pitch * -.15 * S + swimming * prone[2] * 1.1, look * .6, 0);
 
     for (const [i, k] of ['L', 'R'].entries()) {
       // Arms swing against the legs: back with the foot of their side in front. The forearm and the hand follow a little later.
@@ -197,6 +200,13 @@ export function hiker(uniforms) {
       kick[i](paddle[0] * s, paddle[1], paddle[2], paddle[3] * s, paddle[4], paddle[5], swimming);
       l.bones[2].rotation.set(lerp(l.bones[2].rotation.x, lerp(.5, foot[0], along), swimming), foot[1] * s * along, 0);
     });
+    // The right hand holds something out: hold is a point in the scene and how far the arm has got there.
+    if (hold) {
+      J.hips.updateMatrixWorld(true);
+      J.chest.worldToLocal(v.copy(hold)).sub(J.armR.position);
+      reach[1](v.x, v.y, v.z, -.7, -.7, -.4, hold.w);
+      J.handR.rotation.x = lerp(J.handR.rotation.x, -.25, hold.w);
+    }
   }
   // Knees up, feet on the ground, forearms on the knees.
   const Q = new T.Quaternion(), flat = new T.Quaternion(), SIDE = new T.Vector3(1, 0, 0);

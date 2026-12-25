@@ -20,6 +20,8 @@ button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;border:0;background:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
+#curtain{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .24s}
+#curtain.down{opacity:1}
 #loading{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:#f7f7f5;font-size:22px;letter-spacing:-.03em}
 
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -53,10 +55,13 @@ button{cursor:pointer;border:0;background:none}
 #results b{font-weight:500}
 #results small{display:block;color:var(--muted);font-size:11px}
 
-.icon{width:36px;height:36px;flex:none;padding:0;border-radius:999px;display:grid;place-items:center}
-.icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.icon[aria-pressed=true] .off,.icon[aria-pressed=false] .on{display:none}
-.close{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:999px;background:var(--paper-2);font-size:15px;line-height:1}
+.icon{width:36px;height:36px;flex:none;border-radius:999px}
+/* Symbols are drawn, never typed: a letter sits a little differently in every font. */
+.icon,.close,#flow,#weather button,#mapClose,#forward,#gallery button{display:grid;place-items:center;padding:0;line-height:0}
+button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+[aria-pressed=true]>svg .off,[aria-pressed=false]>svg .on{display:none}
+.close{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:999px;background:var(--paper-2)}
+.close svg{width:14px;height:14px;stroke-width:2.2}
 
 #card{position:relative;padding:14px 16px 16px;font-size:12.5px}
 #card figure{margin:-14px -16px 12px}
@@ -72,9 +77,9 @@ button{cursor:pointer;border:0;background:none}
 #card .kind{margin-top:5px}
 #card .sk,#card .trail,#card .where{margin-top:3px}
 #card .where{font-size:11px;color:var(--link)}
-#card .actions{display:flex;align-items:center;gap:14px;margin-top:13px}
-#card .actions button{padding:7px 18px;border-radius:999px;background:var(--on);color:var(--paper)}
-#card .actions a{color:var(--link);font-size:11.5px;text-decoration:none}
+#card .actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:13px}
+#card .actions button{padding:7px 16px;white-space:nowrap;border-radius:999px;background:var(--on);color:var(--paper)}
+#card .actions a{white-space:nowrap;color:var(--link);font-size:11.5px;text-decoration:none}
 
 #info{z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 16px));max-height:calc(100vh - 160px);overflow:auto;padding:20px;border-radius:22px;font-size:12.5px;background:var(--strong)}
 #info h2{font-size:21px;font-weight:500;letter-spacing:-.03em;margin-bottom:4px}
@@ -86,38 +91,48 @@ button{cursor:pointer;border:0;background:none}
 
 #tools{left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:4px;align-items:center;padding:5px;border-radius:999px;white-space:nowrap}
 #tools button:not(.icon),#modes button,#trailMenu button{padding:8px 15px;border-radius:999px}
-#tools button:hover,#modes button:hover,#trailMenu button:hover,#season :hover,#now:hover{background-color:var(--paper-2)}
+#tools button:hover,#modes button:hover,#trailMenu button:hover,#month:hover,#sound:hover,#water:hover,#now:hover{background-color:var(--paper-2)}
 #about[aria-expanded=true],.opens[aria-expanded=true]{background:var(--on)!important;color:var(--paper)}
 .opens::after{content:'';display:inline-block;width:5px;height:5px;margin:0 1px 3px 8px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(-45deg) translate(-1px,1px)}
 #tools .pair{display:flex;border-radius:999px;background:var(--paper-2)}
 #modes,#trailMenu{z-index:3;left:50%;transform:translateX(-50%);bottom:70px;display:flex;gap:2px;padding:5px;border-radius:999px;white-space:nowrap}
 #modes button[aria-pressed=true],#trailMenu button[aria-checked=true]{background:var(--chosen);color:#fff}
-/* What the hiker or the animal can do stands beside its name: words where there is room, else pictures. */
+/* The hiker's camp stands beside the hiker's name. */
 #camp{display:flex;animation:dusk 1.6s}
-.act svg{display:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.act[aria-pressed=true]{background:var(--chosen)!important;color:#fff}
-#camp .act[aria-pressed=true]{background:#d9772fd9!important}
+#camp [aria-pressed=true]{background:#d9772fd9!important;color:#fff}
+#dive span:empty{display:none}
+#dive[aria-pressed=true],#enter:not([hidden]),#pet:not([hidden]){display:flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 13px 0 11px;line-height:1.4}
+#dive[aria-pressed=true]{background:#1f6f86e0!important;font-variant-numeric:tabular-nums}
+#enter{background:#d9772fd9!important;color:#fff}
 @keyframes dusk{from{opacity:0}}
 
-#skyPanel{left:14px;bottom:14px;width:156px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;border-radius:28px}
+#card .others{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+#card .others p{width:100%;margin:0;font-size:11px;color:var(--ink-2)}
+#card .others button{padding:4px 11px;border-radius:999px;background:var(--paper-2);font-size:11.5px}
+#skyPanel{left:14px;bottom:14px;width:196px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;border-radius:28px}
 #dial svg{display:block;width:128px;height:128px;touch-action:none;cursor:pointer;border-radius:999px}
 #dial text{fill:var(--muted);font-size:9px;pointer-events:none}
 #dial .time{fill:var(--ink);font-size:17px;font-weight:500;letter-spacing:-.03em}
-#dial .symbol{font-size:14px}
-#weather{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;width:100%}
-#weather button{width:30px;height:30px;border-radius:999px;font-size:15px}
+#weather{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;width:100%}
+#weather button{width:24px;height:24px;border-radius:999px}
+#weather svg{width:15px;height:15px;stroke-width:1.9}
 #weather button:hover{background:var(--paper-2)}
 #weather button[aria-pressed=true]{background:var(--on);color:var(--paper)}
-#now{width:100%;padding:6px;border-radius:999px;background:var(--paper-2);font-size:12.5px}
+#skyPanel .row{display:flex;align-items:center;gap:2px;width:100%}
+#now{flex:1;padding:6px;border-radius:999px;background:var(--paper-2);font-size:12.5px}
 #now:disabled{opacity:.55}
-#season{display:flex;align-items:center;gap:2px;width:100%}
-#month{flex:1;min-width:0;height:34px;padding:0 18px 0 6px;border:0;border-radius:999px;-webkit-appearance:none;appearance:none;cursor:pointer;font-size:12.5px;
-  background:transparent var(--arrow) right 5px center/8px no-repeat}
-/* Play and pause, drawn with borders and gradients. */
-#flow{position:absolute;top:92px;width:28px;height:28px;border-radius:999px;background:var(--paper-2);display:grid;place-items:center}
-#flow::before{content:'';border:solid transparent;border-width:5px 0 5px 8px;border-left-color:var(--ink);margin-left:2px}
-#flow[aria-pressed=true]{background:var(--chosen)}
-#flow[aria-pressed=true]::before{border:0;margin:0;width:8px;height:10px;background:linear-gradient(90deg,#fff 3px,transparent 3px 5px,#fff 5px)}
+#hearing{display:flex;align-items:center;gap:2px;width:100%}
+#month{width:100%;height:30px;padding:0 24px;text-align:center;text-align-last:center;border:0;border-radius:999px;-webkit-appearance:none;appearance:none;cursor:pointer;font-size:12.5px;
+  background:transparent var(--arrow) right 12px center/8px no-repeat}
+#volume{flex:1;min-width:0;width:0;height:22px;margin:0 6px 0 0;-webkit-appearance:none;appearance:none;background:none;cursor:pointer}
+#volume::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:var(--paper-2)}
+#volume::-moz-range-track{height:4px;border-radius:4px;background:var(--paper-2)}
+#volume::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border:0;border-radius:999px;background:var(--on)}
+#volume::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:999px;background:var(--on)}
+#flow{position:absolute;top:92px;left:calc(50% - 11px);width:22px;height:22px;border-radius:999px;background:var(--paper-2)}
+#flow svg{width:12px;height:12px;stroke-width:3.4}
+#flow .off{fill:currentColor;stroke-width:2}
+#flow[aria-pressed=true]{background:var(--chosen);color:#fff}
 
 #nameMenu{z-index:3;left:50%;transform:translateX(-50%);bottom:70px;width:min(430px,calc(100vw - 16px));padding:14px;border-radius:26px;display:grid;gap:12px}
 #amount{display:flex;gap:2px;padding:2px;border-radius:999px;background:var(--paper-2)}
@@ -131,10 +146,11 @@ button{cursor:pointer;border:0;background:none}
 #map{display:block;width:224px;border-radius:14px;touch-action:none;cursor:zoom-in;transition:width .25s}
 #mapBox.big{z-index:4;bottom:72px}
 #mapBox.big #map{width:min(688px,calc(100vw - 36px));cursor:crosshair}
-#mapClose{display:none;position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:999px;font-size:20px;line-height:1}
-#mapBox.big #mapClose{display:block}
-#forward{display:none;right:18px;bottom:174px;width:62px;height:62px;border-radius:999px;font-size:20px;touch-action:none;user-select:none}
-@media (pointer:coarse){#forward{display:block}}
+#mapClose{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:999px}
+#mapBox:not(.big) #mapClose{display:none}
+#forward{right:18px;bottom:174px;width:62px;height:62px;border-radius:999px;touch-action:none;user-select:none}
+#forward svg{width:26px;height:26px}
+@media not (pointer:coarse){#forward{display:none}}
 
 /* A photograph over everything else. */
 #gallery{z-index:9;inset:0;display:grid;place-items:center;align-content:center;gap:12px;padding:20px;background:#0f1113d9;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#f7f7f5;touch-action:pan-y;user-select:none}
@@ -142,27 +158,29 @@ button{cursor:pointer;border:0;background:none}
 #gallery p{display:flex;gap:18px;font-size:12.5px;max-width:calc(100vw - 40px)}
 #gallery .credit{color:#f7f7f5cc;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #gallery .count{flex:none}
-#gallery button{position:absolute;width:44px;height:44px;border-radius:999px;background:#f7f7f51f;font-size:24px;line-height:1}
+#gallery button{position:absolute;width:44px;height:44px;border-radius:999px;background:#f7f7f51f}
 #gallery button:hover{background:#f7f7f53d}
 #gallery .back{left:16px;top:calc(50% - 22px)}
 #gallery .next{right:16px;top:calc(50% - 22px)}
-#gallery .close{top:16px;right:16px;font-size:20px}
+#gallery .close{top:16px;right:16px}
+#gallery .close svg{width:18px;height:18px}
 
 /* Zen: only the mountains. */
-#zenEnd{display:none;top:14px;right:14px;font-size:19px;opacity:0;transition:opacity .5s}
+#zenEnd{top:14px;right:14px;opacity:0;transition:opacity .5s}
 .zen :is(#finder,#tools,#skyPanel,#mapBox,#compass,#labels){display:none}
-.zen #zenEnd{display:grid}
+body:not(.zen) #zenEnd{display:none}
 .zen.awake #zenEnd,.zen #zenEnd:focus-visible{opacity:1}
 .zen:not(.awake) #scene{cursor:none}
 .zen #forward{opacity:.35}
 @media (max-height:780px){#finder{max-height:calc(100vh - 100px)}body:has(#card:not([hidden])) #mapBox:not(.big){display:none}}
 @media (max-width:1220px){#tools{left:auto;right:14px;transform:none;max-width:calc(100vw - 198px)}#nameMenu,#modes,#trailMenu{left:auto;right:14px;transform:none}#mapBox{bottom:76px}#mapBox.big{bottom:76px}}
-@media (max-width:980px){#tools .act{width:36px;height:36px;padding:0;display:grid;place-items:center}.act svg{display:block}.act span{display:none}}
 @media (max-width:640px){
   #tools{left:8px;right:8px;max-width:none;bottom:14px;justify-content:center;flex-wrap:wrap;border-radius:24px}
   #tools{gap:2px}
-  #tools button:not(.icon,.act){padding:8px 9px;font-size:13px}
-  #tools .icon,#tools .act{width:32px}
+  #tools button:not(.icon){padding:8px 9px;font-size:13px}
+  #tools .icon{width:32px;padding:0}
+  #tools #dive[aria-pressed=true]{width:auto;padding:0 9px}
+  #pet span,#enter span{position:absolute;clip-path:inset(50%)}
   #tools .opens::after{display:none}
   #modes,#trailMenu{left:8px;right:8px;bottom:72px;justify-content:center}
   #nameMenu{left:8px;right:8px;width:auto;bottom:72px}

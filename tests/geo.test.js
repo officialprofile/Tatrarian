@@ -177,7 +177,7 @@ test('railings hold you on a bridge, and open where another bridge joins', () =>
   // [kind, width, heights, x, n, steps...] in decimetres: 40 m to the east, 1.4 m wide; a second one crosses it.
   const terrain = {size: 1000, height: () => 0, fine: () => true}, along = [0, 14, 50, 50, 1000, 1000, 400, 0], across = [0, 14, 50, 50, 1200, 800, 0, 400];
   const walk = (bridges, from, step, count = 100) => { let q = from; for (let i = 0; i < count; i++) q = bridges.rail(q, {x: q.x + step[0], n: q.n + step[1]}, .3, 5.1, 1.8); return q; };
-  const one = createBridges(null, terrain, {}, [along]), two = createBridges(null, terrain, {}, [along, across]);
+  const one = createBridges(null, terrain, {}, [along], () => 99), two = createBridges(null, terrain, {}, [along, across], () => 99);
   assert.ok(Math.abs(one.deck(110, 100) - 5.1) < .01 && one.deck(110, 102) === -Infinity);
   for (const side of [-1, 1]) {
     assert.ok(Math.abs(walk(one, {x: 110, n: 100}, [0, side * .05]).n - 100) < .5, 'from the deck');
@@ -192,5 +192,26 @@ test('every animal has a whole skin and ears above its skull', () => {
     const {geometry, eye, nose, ears} = finish(shaping(kind)), {position, normal, tint, skinWeight} = geometry.attributes;
     for (const {array} of [position, normal, tint, skinWeight]) assert.ok(array.every(Number.isFinite), kind);
     assert.ok(nose[2] > eye[2] && ears.length === 2 && ears.every(e => e.tip[1] > eye[1]), kind);
+  }
+});
+
+test('lakes are as deep as they were measured', {skip: !existsSync(new URL('lakes.json', data))}, () => {
+  const lakes = read('lakes.json'), beds = gunzipSync(readFileSync(new URL('lakes.gz', data)));
+  let at = 0;
+  for (const l of lakes) {
+    const size = l.w * l.h * 2, bed = unpackHeight(new Uint8Array(beds.subarray(at, at += size)).buffer, l.w), deepest = bed.reduce((a, b) => Math.max(a, b));
+    assert.ok(deepest > 0 && (!l.deep || Math.abs(deepest - l.deep) < .11), `${l.n}: ${deepest} m, not ${l.deep} m`);
+  }
+  assert.equal(at, beds.length);
+  assert.equal(lakes.find(l => l.n === 'Wielki Staw Polski').deep, 79.3);
+});
+
+test('every part of a cave can be reached from its door', {skip: !existsSync(new URL('caves.json', data))}, () => {
+  for (const c of read('caves.json')) {
+    const count = c.nodes.length / 3, seen = new Set([c.doors[0][0]]), queue = [...seen], next = Array.from({length: count}, () => []);
+    for (const [a, b, wide, tall] of c.edges) { assert.ok(wide > 0 && tall > 0, c.n); next[a].push(b); next[b].push(a); }
+    while (queue.length) for (const k of next[queue.pop()]) if (!seen.has(k)) { seen.add(k); queue.push(k); }
+    assert.equal(seen.size, count, c.n);
+    assert.ok(c.parts.every(p => p[1] < count), c.n);
   }
 });

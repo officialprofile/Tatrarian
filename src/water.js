@@ -106,16 +106,36 @@ export const WATER = `
     return vec4(color * smoothstep(-.02, .06, depth), alpha);
   }`;
 
+// The surface from below: the world above squeezed into a round window, and around it the mirrored deep.
+const BELOW = `
+  vec3 surface(vec3 p){
+    vec3 d = normalize(p - cameraPosition); vec2 q = p.xz, breeze = vec2(.8, .6) * time;
+    vec2 w = (texture2D(slopes, q / 21. + breeze * .021).zw + texture2D(slopes, q.yx / 13. - breeze * .026).wz - 1.) * .3 + (texture2D(slopes, q / 5.1 + breeze.yx * .07).zw + texture2D(slopes, q.yx / 3.3 - breeze * .085).wz - 1.) * .36;
+    w *= .3 + .6 * wind;
+    if (rain > .01) w += (drops(q * 1.6, time * 1.7) + drops(q * 2.3 + 7.3, time * 2.1)) * .5 * min(rain, 1.);
+    vec3 n = normalize(vec3(-w.x, 1., -w.y)), r = refract(d, -n, 1.333), back = reflect(d, -n);
+    vec3 deep = veil(normalize(vec3(back.x, min(back.y, -.05), back.z)), 60., 0.) / inLake.z;
+    if (dot(r, r) < .1) return deep;
+    r = normalize(vec3(r.x, max(r.y, .01), r.z));
+    vec3 seen = mirror(p, r) + sunColor * (pow(max(dot(r, sunDir), 0.), 900.) * 14. + pow(max(dot(r, sunDir), 0.), 24.) * .5);
+    return mix(seen, deep, .02 + .98 * pow(1. - r.y, 5.));
+  }`;
+
 export const blend = {transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
   polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4};
 
 export function lakeMaterial(uniforms) {
-  return new T.ShaderMaterial({...blend, uniforms,
-    vertexShader: `${PROJECT} attribute float depth; varying vec3 vWorld; varying float vDepth;
-      void main(){ vWorld = position; vDepth = depth; gl_Position = project(position); }`,
-    fragmentShader: `${LIGHT} ${AIR} ${WATER} varying vec3 vWorld; varying float vDepth;
+  return new T.ShaderMaterial({...blend, uniforms, side: T.DoubleSide,
+    vertexShader: `uniform vec2 gone; ${PROJECT} attribute float depth; varying vec3 vWorld; varying float vDepth;
+      void main(){ vWorld = position; vWorld.y -= gone.x; vDepth = depth - gone.x; gl_Position = project(vWorld); }`,
+    fragmentShader: `${LIGHT} ${AIR} ${WATER} ${BELOW} varying vec3 vWorld; varying float vDepth;
       void main(){
         if (vDepth < -.02) discard;
+        if (inLake.x > 0.) {
+          gl_FragColor = vec4(sunken(surface(vWorld), vWorld), 1.);
+          #include <colorspace_fragment>
+          return;
+        }
         vec4 w = lake(vWorld, vDepth);
         float alpha = max(w.a, min(1., max(w.r, max(w.g, w.b))));      // glints stay bright in the shallows
         gl_FragColor = vec4(air(w.rgb / max(alpha, .01), vWorld), 1.);
@@ -229,7 +249,7 @@ const streamFragment = `${LIGHT} ${AIR} ${WATER} ${SLIDING}
     vec3 froth = vec3(.5, .55, .59) * (.35 + .85 * fine.b * streaks.r * 2.) * (sunColor * (.2 + .35 * max(dot(n, sunDir), 0.)) * lit + ambient());
     color = mix(color, froth, clamp(foam, 0., 1.));
     color = mix(color, mix(vec3(.3, .42, .5), vec3(.55, .59, .66), streaks.r) * (sunColor * max(sunDir.y, 0.) * lit + ambient()), ice);
-    float ragged = abs(vFlow.x) + (texture2D(grain, vWorld.xz / 6.).r - .5) * .6 + (streaks.r - .5) * .15;
+    float ragged = abs(vFlow.x) + (texture2D(grain, vWorld.xz / 6.).r - .5) * .6 + (streaks.r - .5) * .15 + gone.y * 1.4;
     float alpha = smoothstep(1., .7, ragged) * smoothstep(1., .9, abs(vFlow.x)) * mix(.55, 1., clamp(foam + fresnel + ice + crest * .15, 0., 1.)) * (1. - smoothstep(${NEAR - 300}., ${NEAR - 50}., d));
     // The fine surface close by and the plain one further away take over from each other.
     float far = smoothstep(${FADE[0]}., ${FADE[1]}., d);
@@ -246,14 +266,14 @@ const streamFragment = `${LIGHT} ${AIR} ${WATER} ${SLIDING}
 
 // Spray: soft puffs thrown up where the water lands.
 const mistVertex = `${PROJECT}
-  attribute vec4 puff; uniform float time, wind, snowLine, pixels; varying float vFade; varying vec3 vWorld;
+  attribute vec4 puff; uniform vec2 gone; uniform float time, wind, snowLine, pixels; varying float vFade; varying vec3 vWorld;
   void main(){
     float k = fract(time * (.16 + .12 * puff.x) + puff.y), run = 1. - smoothstep(1100., 850., snowLine);
     vec3 p = position;
     p.x += (puff.x - .5) * puff.w * 2. + k * 1.6 * wind;
     p.z += (puff.z - .5) * puff.w * 2. + k * .7 * wind;
     p.y += (.15 + k * (1.1 + puff.z)) * puff.w * .8;
-    vWorld = p; vFade = sin(k * 3.1416) * run;
+    vWorld = p; vFade = sin(k * 3.1416) * run * (1. - gone.y);
     gl_Position = project(p);
     gl_PointSize = min(pixels * puff.w * (.5 + 1.1 * k) / gl_Position.w, 420.);
   }`;

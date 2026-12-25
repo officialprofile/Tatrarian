@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {LIGHT, AIR, PROJECT} from './shading.js';
 import {Solid, solidMaterial} from './solid.js';
+import {INSIDE} from './caves.js';
 
 const {sin, cos, PI, hypot, max, min, abs} = Math, TAU = PI * 2;
 const BARK = [.085, .058, .038], CUT = [.34, .23, .12], ASH = [.12, .115, .11], STONE = [.2, .195, .185], CLOTH = [.62, .2, .025], PANEL = [.3, .1, .02], DOOR = [.16, .12, .07], POLE = [.25, .26, .27];
@@ -47,6 +48,15 @@ const smokeFragment = `${LIGHT} ${AIR} varying float vFade; varying vec3 vWorld;
     #include <colorspace_fragment>
     gl_FragColor.a = a;
   }`;
+
+// at: where it burns; heat: 0-1.
+export function flames(uniforms, at, heat) {
+  const card = [], cards = new T.BufferGeometry();
+  for (const z of [-1, 0, 1]) card.push(-1, 0, z, 1, 0, z, 1, 1, z, -1, 0, z, 1, 1, z, -1, 1, z);
+  cards.setAttribute('card', new T.Float32BufferAttribute(card, 3));
+  cards.setAttribute('position', new T.Float32BufferAttribute(card, 3));
+  return new T.Mesh(cards, new T.ShaderMaterial({uniforms: {...uniforms, at, heat}, vertexShader: flameVertex, fragmentShader: flameFragment, side: T.DoubleSide, ...glowing}));
+}
 
 function fireplace() {
   const s = new Solid(), ball = new T.IcosahedronGeometry(1, 1).attributes.position;
@@ -111,10 +121,29 @@ function tentShape() {
 }
 
 // open(x, n): metres to the nearest stream or path.
+// A stick with a sausage: the tip at the origin, the stick running back along -z.
+const RAW = [.4, .17, .13], ROAST = [.27, .085, .025], BURNT = [.022, .017, .014];
+function skewer() {
+  const s = new Solid(), rings = 9, sides = 9, at = (r, k) => {
+    const t = r / rings, a = k / sides * TAU, wide = .0215 * Math.sqrt(max(0, 1 - (2 * t - 1) ** 6)) * (1 - .1 * (r % 3 === 1 ? 1 : 0));
+    return [cos(a) * wide, sin(a) * wide + .012 * sin(PI * t) - .006, .015 - t * .19];
+  };
+  for (let r = 0; r < rings; r++) for (let k = 0; k < sides; k++) s.quad(at(r, k), at(r + 1, k), at(r + 1, k + 1), at(r, k + 1), RAW);
+  const meat = s.position.length / 3;
+  s.beam([0, 0, .035], [.004, -.004, -.8], .009, .009, CUT);
+  s.beam([.004, -.004, -.8], [-.004, .004, -1.62], .013, .013, BARK);
+  const first = s.done(), g = new T.InstancedBufferGeometry();
+  for (const name in first.attributes) g.setAttribute(name, first.attributes[name]);
+  g.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(3), 3));
+  g.setAttribute('ahead', new T.InstancedBufferAttribute(new Float32Array([0, 0, 1]), 3));
+  g.instanceCount = 1;
+  return {g, meat};
+}
+
 export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, open) {
   const {fire, lamp, beam, camp} = uniforms, up = new T.Vector3(0, 1, 0), pixels = {value: 900}, at = {value: new T.Vector3()}, heat = {value: 0};
   const shifts = {fire: {value: new T.Vector3()}, tent: {value: new T.Vector3()}}, places = {fire: null, tent: null}, objects = {fire: [], tent: []};
-  let torch = false, head = null, burning = 0, bright = 0;
+  let torch = false, head = null, burning = 0, bright = 0, roast = null, done = 0, held = 0;
 
   function hold(kind, mesh, order) {
     mesh.frustumCulled = false;
@@ -126,14 +155,11 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
   // Built when first asked for.
   const make = {
     fire() {
-      const own = {...uniforms, at, heat, pixels}, card = [], cards = new T.BufferGeometry();
-      for (const z of [-1, 0, 1]) card.push(-1, 0, z, 1, 0, z, 1, 1, z, -1, 0, z, 1, 1, z, -1, 1, z);
-      cards.setAttribute('card', new T.Float32BufferAttribute(card, 3));
-      cards.setAttribute('position', new T.Float32BufferAttribute(card, 3));
+      const own = {...uniforms, at, heat, pixels};
       const points = n => { const g = new T.BufferGeometry(), seed = Float32Array.from({length: n * 4}, Math.random); g.setAttribute('seed', new T.BufferAttribute(seed, 4)); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); return g; };
       hold('fire', new T.Mesh(fireplace(), solidMaterial(uniforms, shifts.fire)));
       hold('fire', new T.Points(points(14), new T.ShaderMaterial({uniforms: own, vertexShader: smokeVertex, fragmentShader: smokeFragment, transparent: true, depthWrite: false})), 6);
-      hold('fire', new T.Mesh(cards, new T.ShaderMaterial({uniforms: own, vertexShader: flameVertex, fragmentShader: flameFragment, side: T.DoubleSide, ...glowing})), 7);
+      hold('fire', flames(uniforms, at, heat), 7);
       hold('fire', new T.Points(points(46), new T.ShaderMaterial({uniforms: own, vertexShader: sparkVertex, fragmentShader: sparkFragment, ...glowing})), 8);
     },
     tent() {
@@ -152,6 +178,7 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
     mesh.geometry.setAttribute('color', new T.Float32BufferAttribute(mesh.geometry.attributes.tint.array.filter((_, i) => i % 4 < 3), 3));
     mesh.material.vertexColors = true;
     mesh.position.set(0, .135, .118);
+    mesh.layers.enable(INSIDE);
     hiker.joints.head.add(mesh);
     return mesh;
   }
@@ -179,6 +206,24 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
     get torch() { return torch; },
     // How loud the fire is at (x, n), 0-1.
     near(x, n) { return places.fire ? burning / (1 + (hypot(x - places.fire.x, n - places.fire.n) / 5) ** 2) : 0; },
+    // Is a sausage over the fire, and how brown it is: 1 is just right.
+    get roasting() { return Boolean(roast?.on); },
+    get done() { return done; },
+    // Close enough to a fire that burns well.
+    warm: (x, n) => Boolean(places.fire) && burning > .5 && hypot(x - places.fire.x, n - places.fire.n) < 4,
+    roast(state) {
+      if (roast?.on) { roast.on = false; state.errand = null; return false; }
+      if (!roast) {
+        const {g, meat} = skewer(), shift = {value: new T.Vector3()}, mesh = new T.Mesh(g, solidMaterial(uniforms, shift, {pixel: {value: 0}, least: {value: 0}}));
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        roast = {mesh, meat, shift, hand: new T.Vector4()};
+      }
+      roast.on = true;
+      done = 0;
+      state.errand = {x: places.fire.x, n: places.fire.n, near: 1.5, time: 0};
+      return true;
+    },
     // Returns whether it is there now; undefined when there is no room for it.
     toggle(kind, body, heading) {
       if (kind === 'torch') { head ??= band(); return torch = !torch; }
@@ -229,15 +274,39 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
         fire.value.set(p.x + .05 * sin(time * 9), p.y + .75, -p.n + .05 * cos(time * 7), 0).setW(1);
         fire.value.applyMatrix4(camera.matrixWorldInverse).setW(2.6 * heat.value * flicker);
       } else fire.value.set(0, 0, 0, 0);
+      // Whoever gets up, or lets the fire go, takes the sausage away.
+      if (roast) {
+        if (roast.on && (!p || !state.errand || state.mode !== 'hiker')) { roast.on = false; if (!p) state.errand = null; }
+        held += ((roast.on && state.errand.sat ? 1 : 0) - held) * min(1, dt * (roast.on ? 1.6 : 6));
+        roast.mesh.visible = held > .03 && Boolean(p) && state.mode === 'hiker';
+        if (roast.mesh.visible) state.hold = roast.hand; else if (state.hold === roast.hand) state.hold = null;
+        if (roast.mesh.visible) {
+          const b = state.body, dx = p.x - b.x, dz = -p.n - b.z, d = hypot(dx, dz) || 1, fx = dx / d, fz = dz / d, low = state.seated ? 1 : 0, sway = .012 * sin(time * 1.3);
+          // From the hand beside the knee to the edge of the flames.
+          roast.hand.set(b.x + fx * (.02 + .38 * (1 - low)) - fz * .2, b.y + .56 + .55 * (1 - low), b.z + fz * (.02 + .38 * (1 - low)) + fx * .2, held);
+          const from = hiker.joints.handR.getWorldPosition(new T.Vector3()), tip = new T.Vector3(p.x - fx * .1, p.y + .66 + sway, -p.n - fz * .1), way = tip.clone().sub(from);
+          tip.copy(from).addScaledVector(way, min(1, 1.45 / way.length()));
+          roast.shift.value.copy(tip).sub(e);
+          roast.mesh.geometry.attributes.ahead.array.set(way.normalize().toArray());
+          roast.mesh.geometry.attributes.ahead.needsUpdate = true;
+          if (roast.on && held > .8) done += dt / 32 * heat.value;
+          const tint = roast.mesh.geometry.attributes.tint;
+          for (let k = 0; k < roast.meat; k++) {
+            // Not every side is done at once, and the cuts brown first.
+            const own = done * (.8 + .45 * sin(k * .37) ** 2), a = min(1, own), c = max(0, min(1, own - 1.35));
+            for (let m = 0; m < 3; m++) tint.array[k * 4 + m] = (RAW[m] + (ROAST[m] - RAW[m]) * a) * (1 - c) + BURNT[m] * c;
+          }
+          tint.needsUpdate = true;
+        }
+      }
       bright += ((torch && state.mode === 'hiker' ? 1 : 0) - bright) * min(1, dt * 9);
       if (head) head.visible = torch;
       if (bright > .01) {
-        const from = hiker.joints.head.getWorldPosition(new T.Vector3());
-        from.y += .12;
-        lamp.value.set(from.x + sin(state.heading) * .12, from.y, from.z - cos(state.heading) * .12, 1).applyMatrix4(camera.matrixWorldInverse).setW(2.6 * bright);
-        // It shines where you look, a little downwards.
-        const pitch = state.pitch * .8 - .06;
-        beam.value.set(sin(state.yaw) * cos(pitch), sin(pitch), -cos(state.yaw) * cos(pitch)).transformDirection(camera.matrixWorldInverse);
+        // It shines where the head is turned, a little downwards, wherever the camera looks.
+        const from = hiker.joints.head.getWorldPosition(new T.Vector3()), ahead = hiker.joints.head.getWorldDirection(beam.value);
+        lamp.value.set(from.x + ahead.x * .12, from.y + .12, from.z + ahead.z * .12, 1).applyMatrix4(camera.matrixWorldInverse).setW(2.6 * bright);
+        ahead.y -= .1;
+        ahead.normalize().transformDirection(camera.matrixWorldInverse);
       } else lamp.value.set(0, 0, 0, 0);
     }
   };

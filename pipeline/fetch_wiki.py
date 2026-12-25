@@ -61,8 +61,8 @@ def shorten(text, most=330):
 DRAWN = re.compile(r'\.(svg|gif|tiff?|pdf|webm|ogv)$|\b(herb|coat|erb|flag|vlajka|mapa?|map|location|locator|plan|schemat|logo)\b', re.I)
 
 
-def photographs(places, title):
-    """{file name: [width, height, author, licence]} and the file for each place, from the article or from Wikidata."""
+def photographs(places, title, chosen={}):
+    """{file name: [width, height, author, licence]} and the file for each place: chosen, from the article or from Wikidata."""
     links, facts = (os.path.join(RAW, n + '.json') for n in ('wiki_images', 'commons'))
     found = json.load(open(links)) if os.path.exists(links) else {}
     save = lambda: json.dump(found, open(links, 'w'), ensure_ascii=False)
@@ -89,8 +89,10 @@ def photographs(places, title):
             claims = data.get(q, {}).get('claims', {}).get('P18', [])
             found[q] = next((c['mainsnak']['datavalue']['value'] for c in claims if 'datavalue' in c['mainsnak']), '')
         save()
-    of = {}
+    of = dict(chosen)
     for i, p in enumerate(places):
+        if i in of:
+            continue
         for key in (p.get('wd'), f'pl:{title[i]}' if i in title else None, foreign.get(i)):
             name = (found.get(key) or '').replace('_', ' ')
             if name and not DRAWN.search(name):
@@ -114,6 +116,29 @@ def photographs(places, title):
     # 'No machine-readable author provided. X assumed (based on copyright claims).'
     author = lambda a: re.sub(r'^No machine-readable author provided\. (.+?) assumed.*', r'\1', a)
     return {i: [n, w, h, author(a), c] for i, n in of.items() if known.get(n) for w, h, a, c in [known[n]] if free.match(c)}
+
+
+# Photographs for plants whose article opens with an old drawing or a small picture.
+CHOSEN = {'Chamaenerion angustifolium': 'Chamerion angustifolium Wierzbówka kiprzyca 2023-08-22 Dolina Kościeliska 04.jpg',
+          'Gentiana asclepiadea': 'Gentiana asclepiadea Goryczka trojeściowa 2023-08-25 Dolina Roztoki 02.jpg',
+          'Carlina acaulis': 'Dziewięćsił bezłodygowy w Tatrach, 20210906 1248 2411.jpg',
+          'Picea abies': '2019 Dolina Gąsienicowa, świerk.jpg',
+          'Larix decidua': '2022 Modrzew europejski w Górach Bystrzyckich, w Sudetach 1.jpg',
+          'Pinus cembra': 'Tatry – limba (Pinus cembra) nad Morskim Okiem.jpg',
+          'Abies alba': 'Abies alba Silesian Beskids.jpg',
+          'Fagus sylvatica': 'Fagus sylvatica Buk zwyczajny 2024-05-01 Wleń 09.jpg',
+          'Acer pseudoplatanus': 'Atlas roslin pl Klon jawor 1264 6199.jpg',
+          'Sorbus aucuparia': '20130921Sorbus aucuparia1.jpg'}
+
+
+def plants():
+    """plants.json: a photograph for every flower and tree that the app describes, by its Latin name."""
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
+    latin = [n for f in ('flowers.js', 'trees.js', 'lakelife.js') for n in re.findall(r"latin: '([^']+)'", open(os.path.join(src, f)).read())]
+    photo = photographs([{} for _ in latin], dict(enumerate(latin)), {i: CHOSEN[n] for i, n in enumerate(latin) if n in CHOSEN})
+    with open(os.path.join(OUT, 'plants.json'), 'w') as f:
+        json.dump({n: photo[i] for i, n in enumerate(latin) if i in photo}, f, ensure_ascii=False, separators=(',', ':'))
+    print('plants with a photograph', len(photo), 'of', len(latin))
 
 
 def main():
@@ -161,6 +186,7 @@ def main():
             p['i'] = photo[i]
     with open(os.path.join(OUT, 'places.json'), 'w') as f:
         json.dump(places, f, ensure_ascii=False, separators=(',', ':'))
+    plants()
     print('described', sum('d' in p for p in places), 'with a photograph', len(photo), 'of', len(places))
 
 

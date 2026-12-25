@@ -1,7 +1,7 @@
 // Forest, dwarf pine, meadow and stones, placed from the canopy map and the land cover.
 import * as T from 'three';
 import {createPatches, material, noise, random} from './patches.js';
-import {BOULDER} from './shading.js';
+import {BOULDER, SWARD} from './shading.js';
 import {createFlowers} from './flowers.js';
 import {BUILT} from './terrain.js';
 import {TWIGS, CUT, spruce, shrub, tussock} from './leaves.js';
@@ -177,7 +177,7 @@ const stoneVertex = `
     gl_Position = project(vWorld);
   }`;
 const stoneFragment = `
-  varying vec3 vWorld, vNormal; varying float vLit, vEdge, vSize;
+  uniform vec3 film; varying vec3 vWorld, vNormal; varying float vLit, vEdge, vSize;
   void main(){
     vec3 n = normalize(vNormal), dx = dFdx(vRel), dy = dFdy(vRel);
     melt();
@@ -190,17 +190,23 @@ const stoneFragment = `
     vec4 speck = texture2D(grain, vWorld.zy * 6.3) * w.x + texture2D(grain, vWorld.xz * 6.3) * w.y + texture2D(grain, vWorld.xy * 6.3) * w.z;
     base *= (.5 + .95 * pits.b) * mix(1., .45 + .7 * speck.b + .4 * speck.a, exp(-length(vRel) / 9.)) * (1. + .35 * smoothstep(.2, .55, vEdge)) * mix(1.12, 1., smoothstep(.3, 3., vSize));
     vec4 g = texture2D(grain, vWorld.xz / 5.);
-    base = mix(base, meadow(vec3(.075, .1, .035), vWorld.y), .65 * smoothstep(.55, .8, g.r + pits.r * .25 - .1) * smoothstep(.55, .9, n.y));          // moss
+    if (inLake.x > 0.) {
+      float deep = max(inLake.x - vWorld.y, 0.);
+      // Algae in the light, a dusting of silt on top; the sun dances on the stones.
+      base = mix(base, film * (.5 + .9 * pits.b), .7 * smoothstep(.2, .6, g.r * .6 + pits.r * .5) * exp(-deep * .07) * (.55 + .45 * n.y));
+      base = mix(base, vec3(.098, .083, .055) * (.6 + .6 * speck.b), .75 * smoothstep(.55, .95, n.y) * smoothstep(3., 25., deep));
+      base *= 1. + 1.5 * exp(-deep * .13) * max(n.y, 0.) * (smoothstep(1.15, 1.7, texture2D(grain, vWorld.xz / 2.7 + time * .021).g + texture2D(grain, vWorld.zx / 2.2 - time * .027).g) + .6 * smoothstep(1.2, 1.75, texture2D(grain, vWorld.xz / 7.3 + time * .013).g + texture2D(grain, vWorld.zx / 6.1 - time * .017).g));
+    } else base = mix(base, meadow(vec3(.075, .1, .035), vWorld.y), .65 * smoothstep(.55, .8, g.r + pits.r * .25 - .1) * smoothstep(.55, .9, n.y));          // moss
     float snow = smoothstep(snowLine - 120., snowLine + 160., vWorld.y) * smoothstep(.45, .7, n.y + (g.r - .5) * .4);
-    base = mix(base, vec3(.55, .59, .66), snow);
+    base = mix(base, vec3(.55, .59, .66), snow * step(inLake.x, 0.));
     // Light thrown back by the ground reaches the undersides.
     vec3 color = base * (sunColor * (max(dot(n, sunDir), 0.) + .09 * (1. - n.y)) * vLit * uncovered(vRel) + ambient() * (.62 + .36 * n.y));
     gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>
   }`;
 
-const grassVertex = `
-  uniform float wind; varying vec3 vWorld; varying vec2 vUv; varying float vSeed, vLit;
+const grassVertex = `${SWARD}
+  uniform float wind; varying vec3 vWorld; varying vec2 vUv; varying float vSeed, vLit; varying vec4 vPatches; varying float vTone;
   void main(){
     float snow = smoothstep(snowLine - 60., snowLine + 100., slot.y), size = slot.w * presence() * (1. - snow);
     vec3 p = turned(position * vec3(1. + .5 * fract(look.w * 17.3), 1., 1. + .5 * fract(look.w * 17.3)));
@@ -208,22 +214,85 @@ const grassVertex = `
     vWorld = slot.xyz + p * size;
     vWorld.xz += uv.y * uv.y * size * .16 * wind * vec2(sin(time * 2.3 + slot.x * .35) + .4 * wind, cos(time * 1.9 + slot.z * .3));
     vUv = uv; vSeed = look.w; vLit = sunlit(slot.xyz);
+    // The colour of the ground it grows on.
+    vec2 one = vec2(1., 0.); vec4 wide = loose(grain, slot.xz, one, one.yx, 610., 0.), mid = loose(grain, slot.xz, one, one.yx, 47., .13);
+    vTone = .5 + .5 * wide.r + .5 * mid.r; vPatches = sward(slot.xyz, normalize(vec3(look.y, 1., look.z)), one, one.yx, wide, mid);
     gl_Position = project(vWorld);
   }`;
 const grassFragment = `
   ${CUT}
-  varying vec3 vWorld; varying float vSeed, vLit;
+  varying vec3 vWorld; varying float vSeed, vLit, vTone; varying vec4 vPatches;
   void main(){
     lens();
-    vec4 c = cut(), wide = texture2D(grain, vWorld.xz / 610.), mid = texture2D(grain, vWorld.xz / 47.);
-    vec3 base = vec3(.098, .152, .046) * (.5 + .5 * wide.r + .5 * mid.r) * mix(vec3(1.), vec3(1.18, 1.02, .78), smoothstep(.45, .75, wide.b + mid.r * .3 - .1));
-    base = meadow(base, vWorld.y);
+    vec4 c = cut();
+    vec3 base = meadow(grown(vec3(.098, .152, .046) * vTone, vPatches), vWorld.y);
     // Some blades are always dry.
     base = mix(base, vec3(.2, .17, .09), .6 * step(.9, c.b) + .5 * c.g);
     base *= (.3 + .8 * c.r) * mix(.55, 1.15, vUv.y);
     float through = pow(max(dot(normalize(vRel), sunDir), 0.), 3.) * .5 * vUv.y;
     vec3 color = base * (sunColor * (max(sunDir.y, 0.) * .95 + through) * vLit * uncovered(vRel) + ambient() * .85);
     gl_FragColor = vec4(air(color, vWorld), c.a);
+    #include <colorspace_fragment>
+  }`;
+// A tuft of ribbons that lean out and sway; leaf: along the ribbon 0-1, its own chance.
+function weeds(kind, share) {
+  const [count, wide, lean, rows] = {crowfoot: [13, .055, .3, 7], pondweed: [9, .05, .22, 7], stonewort: [16, .14, .5, 4], burreed: [11, .011, .1, 9]}[kind];
+  const p = [], uv = [], leaf = [], index = [], N = Math.ceil(count * share);
+  for (let k = 0; k < N; k++) {
+    const a = k * 2.4, tall = .62 + .38 * random(k, 7), out = lean * (.35 + .65 * random(k, 11)), turn = a + 1 + random(k, 13) * 2, w = wide * (share < 1 ? 1.7 : 1);
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows, r = .03 + out * t * (1 + .5 * t), first = p.length / 3;
+      for (const s of [-1, 1]) {
+        p.push(Math.sin(a) * r + Math.cos(turn) * w * s, t * tall, Math.cos(a) * r - Math.sin(turn) * w * s);
+        uv.push(s, t);
+        leaf.push(t, random(k, 17));
+      }
+      if (i) index.push(first - 2, first - 1, first, first - 1, first + 1, first);
+    }
+  }
+  const g = mesh(p, {uv: [uv, 2], leaf: [leaf, 2]});
+  g.setIndex(index);
+  return g;
+}
+// look.y: depth of the water; what is longer floats on the surface.
+const weedVertex = `
+  attribute vec2 leaf; varying vec3 vWorld; varying vec2 vUv; varying float vSeed, vLit, vLeaf;
+  void main(){
+    float size = slot.w * presence(), t = leaf.x, own = look.w * 40. + leaf.y * 6.;
+    vec3 p = turned(position) * vec3(size, size, size);
+    float bend = t * t * size, slow = time * .55 + slot.x * .4;
+    p.xz += bend * (vec2(.10, .07) + .13 * vec2(sin(slow + own * .3 + t * 1.4), cos(slow * .83 + own * .2 + t * 1.1)));
+    float over = max(p.y - max(look.y - gone.x, .06 + .05 * leaf.y) + .02, 0.);
+    // Without water they lie limp on the bed.
+    float limp = step(look.y, gone.x);
+    p.y -= over * (1. + .35 * limp); p.xz += over * (1. - .55 * limp) * vec2(cos(own * .15 + slot.x * .02), sin(own * .15 + slot.x * .02));
+    vWorld = slot.xyz + p; vUv = uv; vSeed = look.w; vLeaf = leaf.y; vLit = sunlit(slot.xyz);
+    gl_Position = project(vWorld);
+  }`;
+const weedFragment = `
+  varying vec3 vWorld; varying vec2 vUv; varying float vSeed, vLit, vLeaf;
+  void main(){
+    melt();
+    float x = abs(vUv.x), y = vUv.y; vec3 base;
+    #ifdef CROWFOOT
+      // Whorls of leaves as fine as hair.
+      float f = fract(y * 11. + vLeaf), hair = abs(fract(vUv.x * 3.5 + (f - .5) * vUv.x * 5.) - .5);
+      if (x > .1 && (hair > .16 || x > 1. - abs(f - .45) * 1.5)) discard;
+      base = mix(vec3(.075, .125, .035), vec3(.14, .21, .06), y);
+    #elif defined(PONDWEED)
+      float f = fract(y * 15. - x * .9 + (vUv.x > 0. ? .5 : 0.));
+      if (x > .09 && abs(f - .5) > .17 * (1.15 - x)) discard;
+      base = mix(vec3(.07, .11, .03), vec3(.13, .2, .05), y);
+    #elif defined(STONEWORT)
+      float f = fract(y * 7. - x * .55 + vLeaf);
+      if (x > .07 && (abs(f - .5) > .1 || x > 1. - .55 * y)) discard;
+      base = mix(vec3(.075, .1, .05), vec3(.15, .19, .1), y);
+    #else
+      base = mix(vec3(.08, .13, .035), vec3(.15, .24, .06), y) * (1. - .25 * smoothstep(.5, 0., x));
+    #endif
+    base *= .75 + .5 * fract(vSeed * 9.1 + vLeaf * 3.);
+    vec3 color = base * (sunColor * (max(sunDir.y, 0.) * .75 + .25) * vLit + ambient());
+    gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>
   }`;
 const berryFragment = `
@@ -243,7 +312,7 @@ const berryFragment = `
 
 // trail(x, n), street(x, n), stream(x, n): metres to the nearest path or road, to the nearest street and to the nearest running water.
 export function createFlora(scene, terrain, uniforms, {trail, street, stream}) {
-  const shared = {...uniforms, reach: {value: 1}}, {height, ground, water} = terrain;
+  const shared = {...uniforms, reach: {value: 1}}, {height, ground, level: water} = terrain;
   const buffers = n => ({slot: new Float32Array(n * n * 4), look: new Float32Array(n * n * 4), count: 0});
   const put = (o, x, y, n, size, turn, lx, lz, seed) => {
     o.slot.set([x, y, -n, size], o.count * 4);
@@ -309,17 +378,21 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}) {
   ];
 
   // ---- dwarf pine ----
+  // One shrub of the lattice with the given gap, or nothing.
+  function shrubAt(I, J, gap) {
+    const a = random(I + 5, J * 3), b = random(J + 77, I - 9), x = (I + a) * gap, n = (J + b) * gap, h = height(x, n);
+    if ((ground(x, n) & 7) !== 2 || h < 1300 || random(I >> 2, J >> 2) < .12) return null;
+    const wide = (.8 + .9 * random(I - 3, J + 8)) * (h > 1750 ? .75 : 1);
+    return trail(x, n) < .3 + wide * 1.2 || stream(x, n) < wide * .8 || water(x, n) > h - .2 || onStone(x, n, .3) ? null : {x, n, h, wide, turn: a * 7, seed: b};
+  }
   const pine = (cells, gap, scale) => (i, j) => {
     const o = buffers(cells);
     for (let v = 0; v < cells; v++) {
       for (let u = 0; u < cells; u++) {
-        const I = i * cells + u, J = j * cells + v, a = random(I + 5, J * 3), b = random(J + 77, I - 9);
-        const x = (I + a) * gap, n = (J + b) * gap, g = ground(x, n), h = height(x, n);
-        if ((g & 7) !== 2 || h < 1300 || random(I >> 2, J >> 2) < .12) continue;
-        const wide = (.8 + .9 * random(I - 3, J + 8)) * (h > 1750 ? .75 : 1);
-        if (trail(x, n) < .3 + wide * 1.2 || stream(x, n) < wide * .8 || water(x, n) > h - .2 || onStone(x, n, .3)) continue;
-        const [sx, sn] = steep(x, n);
-        put(o, x, h - .25, n, wide * scale, a * 7, -sx, sn, b);
+        const s = shrubAt(i * cells + u, j * cells + v, gap);
+        if (!s) continue;
+        const [sx, sn] = steep(s.x, s.n);
+        put(o, s.x, s.h - .25, s.n, s.wide * scale, s.turn, -sx, sn, s.seed);
       }
     }
     return o;
@@ -338,12 +411,17 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}) {
   const stones = (gap, small, large, power, chance) => remember((I, J) => {
     const a = random(I + 31, J - 5), b = random(J - 71, I + 13), c = random(I * 3 + 1, J * 5 + 2);
     const x = (I + a) * gap, n = (J + b) * gap, g = ground(x, n), cls = g & 7;
-    if (cls === 7 || cls === 6 || tended(x, n)) return null;
-    const [sx, sn] = steep(x, n), slope = Math.hypot(sx, sn);
+    if (cls === 6 || tended(x, n)) return null;
+    const [sx, sn] = steep(x, n), slope = Math.hypot(sx, sn), sunk = cls === 7;
+    if (sunk) {
+      // In the lakes of the mountains boulders lie along the shore and under steep slopes; silt covers those on the floor.
+      const deep = water(x, n) - height(x, n);
+      if (deep < .3 || !terrain.lake(x, n) || c > (small < .3 ? .13 + slope * 1.1 : small < 3 ? .05 + slope * .6 : (slope - .35) * .16) * Math.exp(-deep / (small < .3 ? 14 : 26))) return null;
+    }
     // Loose stones do not lie on walls; only ribs of the wall itself stand out there.
     if (small < 3 && slope > .8 + .4 * a) return null;
-    const wooded = g >> 3 > 1, wash = small < 1 && stream(x, n) < 2.5 ? small < .3 ? .85 : .4 : 0;                    // boulders line the streams
-    if (c > Math.max(wash, wooded ? chance[2] : cls === 4 ? chance[0] : cls === 5 ? chance[1] : slope > .85 ? chance[1] * .7 : chance[2])) return null;
+    const wooded = !sunk && g >> 3 > 1, wash = small < 1 && stream(x, n) < 2.5 ? small < .3 ? .85 : .4 : 0;                    // boulders line the streams
+    if (!sunk && c > Math.max(wash, wooded ? chance[2] : cls === 4 ? chance[0] : cls === 5 ? chance[1] : slope > .85 ? chance[1] * .7 : chance[2])) return null;
     const size = small + (large - small) * random(I + 3, J * 7) ** power;
     if (trail(x, n) < (size > .3 ? .3 + size * 1.3 : 0)) return null;
     // Lean with the slope, only partly on walls.
@@ -389,6 +467,29 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}) {
       stoneLevel(ball(7), [0, 0, 60, 90], 0), stoneLevel(ball(3), [60, 90, 260, 340], 0), stoneLevel(ball(1), [260, 340, 900, 1300], 200)]}),
     createPatches(scene, terrain, {size: 640, fill: scatter(40, crag), levels: [
       stoneLevel(ball(9), [0, 0, 100, 140], 0), stoneLevel(ball(3), [100, 140, 700, 900], 0), stoneLevel(ball(1), [700, 900, 3400, 4600], 500)]}));
+
+  // ---- plants of the lakes, only where botanists have found them (see PLANTS in pipeline/lakes.py) ----
+  const WEEDS = {crowfoot: [.75, .5, 1.5], pondweed: [.8, .35, 1.1], stonewort: [.42, .14, .34], burreed: [.55, .7, 1.9]};      // gap, shortest, tallest in metres
+  function weed(kind, I, J) {
+    const [gap, short, tall] = WEEDS[kind], a = random(I * 7 + 3, J - 41), b = random(J * 5 - 9, I + 23), x = (I + a) * gap, n = (J + b) * gap;
+    const belt = terrain.lake(x, n)?.plants?.find(p => p[0] === kind), y = height(x, n), deep = water(x, n) - y;
+    if (!belt || deep < belt[1] || deep > belt[2] || noise(x, n, 5.5) * .75 + random(I + 91, J - 13) * .25 > belt[3] * .8 + .1 || onStone(x, n, 0)) return null;
+    return {x, n, y, deep, tall: Math.min(short + (tall - short) * random(I - 7, J + 19), kind === 'burreed' ? 9 : deep * .93), turn: a * 6.3, seed: b};
+  }
+  for (const kind in WEEDS) {
+    const cells = Math.round(20 / WEEDS[kind][0]);
+    WEEDS[kind][0] = 20 / cells;
+    layers.push(createPatches(scene, terrain, {size: 20, margin: 3, fill(i, j) {
+      const o = buffers(cells);
+      if (![.5, 10, 19.5].some(u => [.5, 10, 19.5].some(v => terrain.lake(i * 20 + u, j * 20 + v)?.plants?.some(p => p[0] === kind)))) return o;
+      for (let v = 0; v < cells; v++) for (let u = 0; u < cells; u++) {
+        const w = weed(kind, i * cells + u, j * cells + v);
+        if (w) put(o, w.x, w.y - .03, w.n, w.tall, w.turn, w.deep, 0, w.seed);
+      }
+      return o;
+    }, levels: [[0, 0, 14, 19, 1], [14, 19, 34, 46, .5]].map(([a, b, c, d, share]) => ({geometry: weeds(kind, share), from: a, to: d, material: material(shared, {range: [a, b, c, d], soft: share < 1 ? 8 : 0, side: T.DoubleSide,
+      vertex: weedVertex, fragment: `#define ${kind.toUpperCase()}\n${weedFragment}`})}))}));
+  }
 
   // ---- grass, and bilberry under the trees and on the slopes above them ----
   const low = (cells, gap, plant) => (i, j) => {
@@ -445,6 +546,38 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}) {
       around(boulder, BOULDER, x, n, higher);
       around(crag, CRAG, x, n, higher);
       return top;
+    },
+    // The first water plant on the way from the eye in direction d.
+    weeds(eye, d, far) {
+      for (let s = .3; s < far; s += .12) {
+        const x = eye.x + d.x * s, y = eye.y + d.y * s, n = -(eye.z + d.z * s), plants = terrain.lake(x, n)?.plants;
+        for (const [kind] of plants || []) {
+          let hit = false;
+          around((I, J) => weed(kind, I, J), WEEDS[kind][0], x, n, w => { hit ||= y > w.y && y < w.y + w.tall && Math.hypot(x - w.x, n - w.n) < .1 + w.tall * .22; });
+          if (hit) return kind;
+        }
+        if (y < height(x, n)) return null;
+      }
+      return null;
+    },
+    // The first tree or shrub on the way from the eye in direction d (scene coordinates): its kind in trees.js.
+    timber(eye, d, far) {
+      for (let s = 1; s < far; s += .4) {
+        const x = eye.x + d.x * s, y = eye.y + d.y * s, n = -(eye.z + d.z * s);
+        let kind = null;
+        around(tree, GAP, x, n, o => {
+          const t = (y - height(o.x, o.n)) / o.size, r = Math.hypot(x - o.x, n - o.n);
+          // The same choice as in leafy() above.
+          if (t > 0 && t < 1 && r < (t < .08 ? .3 : .17 * o.size * (1.05 - t))) kind = o.seed * 5.77 % 1 >= .93 ? 'larch' : 'spruce';
+        });
+        const I = Math.floor(x / 2.5), J = Math.floor(n / 2.5);
+        for (let j = J - 1; j <= J + 1 && !kind; j++) for (let i = I - 1; i <= I + 1 && !kind; i++) {
+          const o = shrubAt(i, j, 2.5);
+          if (o && y - o.h < o.wide * .85 && Math.hypot(x - o.x, n - o.n) < o.wide * 1.25) kind = 'pine';
+        }
+        if (kind || y < height(x, n)) return kind;
+      }
+      return null;
     },
     // Top of a tree near (x, n), if there is one.
     treetop(x, n) {

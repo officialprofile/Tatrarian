@@ -79,18 +79,29 @@ export function shadingUniforms() {
   lit.needsUpdate = true;
   const [grain, slopes] = grainTextures();
   return {grain: {value: grain}, slopes: {value: slopes}, shade: {value: lit}, extent: {value: new T.Vector2(1, 1)},
-    wind: {value: 1}, body: {value: new T.Vector3()}, peek: {value: new T.Vector4()}, rain: {value: 0}, ripple: {value: 0},
-    fire: {value: new T.Vector4()}, lamp: {value: new T.Vector4()}, beam: {value: new T.Vector3(0, 0, -1)}, sight: {value: new T.Vector4(1, 1, 1, 1)}, camp: {value: [new T.Vector4(), new T.Vector4()]},
-    castYou: {value: null}, castOthers: {value: null}, youFrom: {value: new T.Matrix4()}, othersFrom: {value: new T.Matrix4()}, casting: {value: new T.Vector4()}};
+    wind: {value: 1}, gone: {value: new T.Vector2()}, body: {value: new T.Vector3()}, peek: {value: new T.Vector4()}, rain: {value: 0}, ripple: {value: 0},
+    fire: {value: new T.Vector4()}, lamp: {value: new T.Vector4()}, beam: {value: new T.Vector3(0, 0, -1)}, sight: {value: new T.Vector4(1, 1, 1, 1)}, camp: {value: [new T.Vector4(), new T.Vector4(), new T.Vector4()]},
+    mouthAt: {value: Array.from({length: 8}, () => new T.Vector4())}, mouthSize: {value: Array.from({length: 8}, () => new T.Vector4(0, 0, 0, 0))},
+    indoors: {value: new T.Vector4(0, 0, 0, 0)}, within: {value: new T.Vector4(0, 0, 0, 0)},
+    castYou: {value: null}, castOthers: {value: null}, youFrom: {value: new T.Matrix4()}, othersFrom: {value: new T.Matrix4()}, casting: {value: new T.Vector4()},
+    inLake: {value: new T.Vector4()}, drink: {value: new T.Vector3(.35, .06, .06)}, film: {value: new T.Color(.1, .115, .045)}};
 }
 
 export const LIGHT = `
   uniform vec3 sunDir, sunColor, skyColor, fogColor;
   uniform float snowLine, autumn, dry, fresh, time, density, seaTop, flash, night;
-  uniform sampler2D grain, shade; uniform vec2 extent;
+  // gone: metres that the lakes have fallen, how far the streams have dried up (0-1).
+  uniform sampler2D grain, shade; uniform vec2 extent, gone;
   // 0 where a mountain stands between this ground and the sun.
   float sunlit(vec3 p){ return texture2D(shade, vec2(p.x, -p.z) / extent).r; }
   // Grass through the year: fresh in spring, rusty in autumn (first high up), straw before the snow.
+  // patches: see sward().
+  vec3 grown(vec3 base, vec4 patches){
+    base *= .66 + .68 * patches.w;
+    base = mix(base, base * vec3(1.42, 1.2, 1.05), patches.z * .7);
+    base = mix(base, dot(base, vec3(.4, .5, .1)) * vec3(.5, .8, .42), patches.y * .8);
+    return mix(base, dot(base, vec3(.4, .5, .1)) * vec3(1.55, 1.02, .42), patches.x * (.42 + .48 * max(autumn, dry)));
+  }
   vec3 meadow(vec3 base, float y){
     base = mix(base, base * vec3(.88, 1.22, .7), fresh);
     base = mix(base, base * vec3(1.75, .95, .55), autumn * mix(.3, 1., smoothstep(1250., 1700., y)));
@@ -115,6 +126,32 @@ export const CEILING = `
     return fogColor * (mix(1., 1.2, smoothstep(0., .8, up)) + (b - .5) * .5 * smoothstep(.02, .35, up));
   }`;
 
+// inLake: level of its surface (0: the camera is above water), light scattered per metre, how far
+// the eye has got used to the dark; drink: light swallowed per metre.
+export const SUNK = `
+  uniform vec4 inLake; uniform vec3 drink;
+  // Less than one step of brightness of the screen, different in every pixel: without it a dark gradient falls apart into bands.
+  vec3 blend(vec3 c){
+    vec2 q = gl_FragCoord.xy; float a = fract(52.9829189 * fract(dot(q, vec2(.06711056, .00583715)))), b = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453);
+    return max(c + (a + b - 1.) / 255. * max(2.2 * pow(max(c, 0.), vec3(.55)), 1. / 12.92), 0.);
+  }
+  vec3 fading(){ return drink * 1.15 + inLake.y * .12; }        // of the daylight on its way down
+  // Rays between the waves, where the sun gets through.
+  float shafts(vec3 dir, float d){
+    vec3 l = normalize(vec3(sunDir.x * .7, max(sunDir.y, .3), sunDir.z * .7)); float sum = 0., far = min(d, 15.), turn = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
+    for (float i = 0.; i < 10.; i++) {
+      vec3 q = cameraPosition + dir * far * (i + turn) / 10.; float h = max(inLake.x - q.y, 0.); vec2 at = q.xz + l.xz / l.y * h;
+      sum += smoothstep(.62, 1., texture2D(grain, at / 9.7 + time * .011).g * .62 + texture2D(grain, at.yx / 4.3 - time * .017).g * .5) * exp(-h * .09);
+    }
+    return sum / 10.;
+  }
+  // Colour of d metres of water in direction dir.
+  vec3 veil(vec3 dir, float d, float eye){
+    vec3 k = fading(), b = max(drink + inLake.y - k * dir.y, .012);
+    vec3 sun = sunColor * max(sunDir.y, 0.);
+    return (sun * (.55 + 2.6 * shafts(dir, d) * (1. - exp(-d * .3))) + skyColor) * .125 * inLake.y * exp(-k * eye) * (1. - exp(-b * d)) / b * inLake.z;
+  }`;
+
 // 0 in the shadow of an animal or the hiker (see shadows.js); rel: place relative to the camera.
 // casting: is there a picture of you, half its width in metres, and the same for the others.
 const SHADOWS = `
@@ -131,6 +168,9 @@ const SHADOWS = `
   }
   float uncovered(vec3 rel){
     float light = 1.;
+    // Water scatters the light until no shadow is left.
+    float murk = inLake.x > 0. ? exp(-max(inLake.x - rel.y - cameraPosition.y, 0.) * .3) : 1.;
+    if (murk < .03) return 1.;
     if (casting.x > 0.) {
       vec3 q = (youFrom * vec4(rel, 1.)).xyz; vec2 e = abs(q.xy - .5);
       if (max(e.x, e.y) < .5 && q.z > 0.) {
@@ -143,13 +183,13 @@ const SHADOWS = `
       vec3 q = (othersFrom * vec4(rel, 1.)).xyz; vec2 e = abs(q.xy - .5);
       if (max(e.x, e.y) < .5 && q.z > 0. && q.z < 1.) light = min(light, peer(castOthers, q, .02 / casting.w / 2. + .0004));
     }
-    return light;
+    return mix(1., light, murk);
   }`;
 
-export const AIR = `${CEILING} ${SHADOWS}
+export const AIR = `${CEILING} ${SUNK} ${SHADOWS}
   // A campfire and a head torch: where they are in front of the camera, and how strong. sight: tangents of half
   // the field of view and the size of the picture, from which every pixel knows its own place.
-  uniform vec4 fire, lamp, sight; uniform vec3 beam; float shone = 0.;
+  uniform vec4 fire, lamp, sight, indoors; uniform vec3 beam; float shone = 0.;
   vec3 lamps(){
     if (fire.w + lamp.w <= 0.) return vec3(0.);
     float z = 1. / gl_FragCoord.w;
@@ -160,9 +200,18 @@ export const AIR = `${CEILING} ${SHADOWS}
     return light;
   }
   // Light of the sky and of the ground around (less blue than the sky itself), and of the lamps.
-  vec3 ambient(){ return mix(skyColor, vec3(dot(skyColor, vec3(.34))) * vec3(1.05, 1., .92), .5) + lamps(); }
+  // indoors: light inside a cave or a house, and whether one is there (only the shader of the hiker knows).
+  vec3 ambient(){ vec3 near_ = lamps(); shone = max(shone, indoors.a * dot(indoors.rgb, vec3(1.))); return mix(mix(skyColor, vec3(dot(skyColor, vec3(.34))) * vec3(1.05, 1., .92), .5), indoors.rgb, indoors.a) + near_; }
+  vec3 sunken(vec3 color, vec3 p){
+    vec3 way = p - cameraPosition; float d = length(way), deep = max(inLake.x - p.y, 0.);
+    // Lamps shine from here, not from above.
+    float own = shone / (shone + dot(sunColor, vec3(.2)) + .3);
+    color *= mix(exp(-fading() * deep), vec3(1.), own) * exp(-(drink + inLake.y) * d) * inLake.z;
+    return blend(color + veil(way / max(d, .001), d, max(inLake.x - cameraPosition.y, 0.)));
+  }
   // Aerial perspective, thinner higher up; in an inversion a sea of clouds fills the valleys.
   vec3 air(vec3 color, vec3 p){
+    if (inLake.x > 0.) return sunken(color, p);
     float d = distance(cameraPosition, p);
     // Snow in full sun keeps its shapes instead of turning plain white.
     color = mix(color, 1. - .45 * exp(-(color - .55) / .45), step(.55, color));
@@ -218,10 +267,34 @@ export const BOULDER = `
     return v * pow(sum, -1. / 40.);
   }`;
 
-export const ROCK = `
+// Needs LIGHT.
+export const SWARD = `
+  vec2 hop(float k){ return fract(sin(vec2(k * 3.17 + .3, k * 7.31 + 1.7)) * 43.7); }
+  // The grain read so that it never repeats, however far one sees: from another place in every patch, as below.
+  vec4 loose(sampler2D map, vec2 p, vec2 dx, vec2 dy, float size, float seed){
+    float s = 7.7 * size, l = textureGrad(grain, p / s + seed, dx / s, dy / s).r * 9., k = floor(l), f = smoothstep(.25, .75, l - k);
+    return mix(textureGrad(map, p / size + hop(k + seed), dx / size, dy / size), textureGrad(map, p / size + hop(k + 1. + seed), dx / size, dy / size), f);
+  }
+  // What grows on open slopes, in patches drawn out downhill: rusty rushes on the ridges, dark bilberry lower down and
+  // on the shady side, pale mat-grass in the sun, lush green in between. x, y, z: how much of the first three; w: streaks.
+  vec4 sward(vec3 p, vec3 n, vec2 dx, vec2 dy, vec4 wide, vec4 mid){
+    float a = atan(n.z, n.x) * 2.5465, k = floor(a), f = smoothstep(.15, .85, a - k), run = smoothstep(.02, .2, 1. - n.y), streak = 0.;
+    for (float i = 0.; i < 2.; i++) {
+      float t = (k + i) / 2.5465; vec2 down = vec2(cos(t), sin(t)); mat2 m = mat2(-down.y / 11., down.x / 130., down.x / 11., down.y / 130.);
+      streak += (i < .5 ? 1. - f : f) * textureGrad(grain, m * p.xz + hop(mod(k + i, 16.)), m * dx, m * dy).r;
+    }
+    streak = mix(.5, streak, run);
+    vec2 q = p.xz + 90. * (wide.gb - .5) + 22. * (mid.rg - .5);
+    vec4 big = loose(grain, q, dx, dy, 370., .37), small = loose(grain, q, dx, dy, 83., .71);
+    float edge = (streak - .5) * .55 + (mid.b - .5) * .3 + (small.g - .5) * .35, shade = -n.z / max(length(n.xz), .1) * run;
+    return vec4(smoothstep(.02, .16, big.r - .5 + edge + clamp((p.y - 1900.) / 900., -.5, .16)),
+      smoothstep(.03, .13, big.g - .5 + edge + .07 * shade) * smoothstep(1250., 1450., p.y) * smoothstep(2060., 1820., p.y),
+      smoothstep(.04, .2, big.b - .5 - edge * .8 - .06 * shade), streak);
+  }`;
+
+export const ROCK = `${SWARD}
   varying vec3 vRel; uniform sampler2D slopes;
   vec3 rough(vec3 n, vec3 g){ return normalize(n - (g - n * dot(g, n))); }
-  vec2 hop(float k){ return fract(sin(vec2(k * 3.17 + .3, k * 7.31 + 1.7)) * 43.7); }
   // The rock seen from one of three sides. Repeating pictures would show on a wall a kilometre wide,
   // so every patch of it reads them from another place, and neighbouring patches melt together.
   void side(vec2 p, vec2 dx, vec2 dy, float w, float steep, inout vec4 tones, inout vec4 marks, inout vec2 rise){

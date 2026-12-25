@@ -14,7 +14,7 @@ Surowe dane (ok. 250 GB w szczycie podczas rozpakowywania) trafiają do `$TATRAR
 
 ## Sterowanie
 
-Cztery tryby: lis i turysta (na ziemi i w wodzie), orzeł (w powietrzu) oraz duch, którego zwierzęta nie widzą. `F` przełącza je po kolei.
+Trzy tryby: turysta (na ziemi, w wodzie i pod nią, w jaskiniach i budynkach), orzeł (w powietrzu) oraz wolna kamera, którą można też zanurzyć w jeziorze. `F` przełącza je po kolei.
 
 | Klawisz | Działanie |
 | --- | --- |
@@ -22,15 +22,21 @@ Cztery tryby: lis i turysta (na ziemi i w wodzie), orzeł (w powietrzu) oraz duc
 | `W S A D`, strzałki | ruch |
 | `Shift` | szybciej |
 | `1` `2` `3`, kółko | odległość kamery; kółkiem można odsunąć ją kilkanaście razy dalej |
-| `Spacja` | skok (lis, turysta), w górę (orzeł, duch) |
-| `Q` `E` | w dół i w górę |
-| `C` | turysta i lis siadają na ziemi, orzeł ląduje; ponownie `C` lub ruch: wstanie, start |
+| `Spacja` | skok (turysta), w górę (orzeł, wolna kamera) |
+| `Q` `E` | w dół i w górę (orzeł, wolna kamera, nurkujący turysta); pływający turysta nurkuje klawiszem `Q` |
+| `E` | wejście do jaskini lub budynku, przed którym stoi turysta, i wyjście |
+| `G` | głaskanie zwierzęcia, które stoi obok turysty |
+| `C` | turysta siada na ziemi, orzeł ląduje; ponownie `C` lub ruch: wstanie, start |
 | `M`, kliknięcie mapy | powiększenie mapy; na dużej kliknięcie przenosi w wybrane miejsce, `×` lub `Esc` ją zmniejsza |
 | kółko nad mapą | przybliżenie mapy; dużą można przesuwać |
-| kliknięcie | nazwa miejsca, zwierzęcia lub kwiatu |
+| dwa kliknięcia | opis miejsca, zwierzęcia, rośliny lub rzeczy na dnie jeziora |
 | `Z` | zen: sam widok, bez paneli; `Esc` przywraca panele (tylko z klawiatury) |
 
-Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać kolory zanikające z bliska albo stałe; oko obok zabiera kolory, ścieżki zostają. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
+Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać, czy kolory zanikają już z daleka, dopiero z bliska, czy wcale; oko obok zabiera kolory, ścieżki zostają. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Kropla obok wypuszcza wodę ze wszystkich jezior i rzek: poziom opada, po dnie można chodzić, a drugie kliknięcie wodę przywraca. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Kliknięcie głośnika wycisza dźwięk, suwak ustawia głośność. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
+
+Po zmroku turysta może rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Zwierzęta nie uciekają; ciekawsze same podchodzą.
+
+Do siedmiu jaskiń udostępnionych turystom i do budynków z drzwiami prowadzi też przycisk „Wejdź” na karcie miejsca. W jaskini turysta wspina się na progi sam, wystarczy iść. Mapa pokazuje wtedy plan jaskini, a pod wodą głębokość jeziora.
 
 Miesiąc zmienia wysokość śniegu, kolory lasu i łąk oraz kwitnące kwiaty. Co minutę lub dwie w polu widzenia może zejść lawina (tam, gdzie na stromym stoku leży śnieg) albo oberwać się skała.
 
@@ -39,7 +45,7 @@ Miesiąc zmienia wysokość śniegu, kolory lasu i łąk oraz kwitnące kwiaty. 
 - Teren: GUGiK, numeryczny model terenu; ÚGKK SR, DMR 5.0 (CC BY 4.0), przeliczone na siatkę 5 m
 - Wysokość drzew: High Resolution Canopy Height Maps, Meta i World Resources Institute (CC BY 4.0)
 - Nazwy, szlaki, drogi, koleje linowe, wody, pokrycie, budynki: © autorzy OpenStreetMap (ODbL)
-- Opisy miejsc: Wikipedia (CC BY-SA 4.0)
+- Opisy miejsc, głębokości stawów, wymiary jaskiń: Wikipedia (CC BY-SA 4.0)
 - Zdjęcia: Wikimedia Commons, wczytywane stamtąd; autor i licencja są przy każdym zdjęciu
 - Obecna pogoda: Open-Meteo (CC BY 4.0)
 
@@ -48,4 +54,8 @@ Tory lawin wynikają z nachylenia stoków w modelu terenu; to ilustracja, nie oc
 Przebieg kolei linowych i większość słupów pochodzą z OpenStreetMap; wysokość słupów, zwis lin i wygląd wagoników są obliczone.
 Krzyże, kapliczki, wieże, maszty i skocznie stoją tam, gdzie wskazuje OpenStreetMap; ich kształt jest uproszczony.
 Koryta potoków są wcięte w model terenu tak, żeby woda płynęła w dół.
-Dno stawów jest przybliżone: głębokość rośnie z odległością od brzegu. Szerokość potoków wynika z długości biegu powyżej, a szlaki i nazwy nie zastępują mapy turystycznej.
+Największa głębokość i objętość większości stawów są zmierzone (wykaz w polskiej Wikipedii), ale kształt dna jest modelem dopasowanym do tych dwóch liczb i do stoków nad wodą. Stawy bez pomiarów mają głębokość oszacowaną. Ryby pływają tylko w stawach, w których żyją naprawdę.
+Wrak „Syreny” leży w Morskim Oku, ale jego dokładne miejsce nie zostało podane; tutaj jest przybliżone.
+Plany jaskiń Mylnej, Raptawickiej, Obłazkowej, Mroźnej i Smoczej Jamy pochodzą z OpenStreetMap, a wysokości między znanymi punktami są obliczone. Dziura i Jaskinia Bielska mają plany schematyczne: zgadza się kolejność i wielkość komór.
+Wnętrza części schronisk, muzeów i kościołów urządzono według opisów i zdjęć, a schronisk Téryego i Zamkovskiego według planów. Wymiary i wnętrza pozostałych budynków są wymyślone.
+Szerokość potoków wynika z długości biegu powyżej, a szlaki i nazwy nie zastępują mapy turystycznej.

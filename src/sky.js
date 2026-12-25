@@ -2,7 +2,7 @@
 import * as T from 'three';
 import {sunDirection} from './geo.js';
 import {MONTHS} from './season.js';
-import {CEILING, LAYER} from './shading.js';
+import {CEILING, LAYER, SUNK} from './shading.js';
 
 export function createSky(scene) {
   const uniforms = {
@@ -14,18 +14,24 @@ export function createSky(scene) {
   };
   const dome = new T.Mesh(new T.SphereGeometry(60000, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, uniforms,
-    vertexShader: `varying vec3 vDir; void main(){ vDir = position;
-      gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }`,
+    vertexShader: `uniform vec4 inLake; varying vec3 vDir; void main(){ vDir = position;
+      gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.);
+      if (inLake.x > 0.) gl_Position.z = gl_Position.w * .99999; }`,
     fragmentShader: `
-      uniform vec3 sunDir, sunColor, fogColor, zenith; uniform float night, stars, time, clouds, flash, density, seaTop;
+      uniform vec3 sunDir, sunColor, skyColor, fogColor, zenith; uniform float night, stars, time, clouds, flash, density, seaTop;
       uniform sampler2D grain; varying vec3 vDir;
-      ${CEILING}
+      ${CEILING} ${SUNK}
       float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
         float a = hash(vec3(i,0)), b = hash(vec3(i+vec2(1,0),0)), c = hash(vec3(i+vec2(0,1),0)), d = hash(vec3(i+1.,0));
         return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
       void main(){
         vec3 d = normalize(vDir);
+        if (inLake.x > 0.) {
+          gl_FragColor = vec4(blend(veil(d, 200., max(inLake.x - cameraPosition.y, 0.))), 1.);
+          #include <colorspace_fragment>
+          return;
+        }
         vec3 col = mix(fogColor, zenith, pow(max(d.y, 0.), .55));
         float s = max(dot(d, sunDir), 0.);
         // The disc of the sun or the moon and the glow around it.

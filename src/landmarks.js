@@ -7,6 +7,7 @@ import {random} from './patches.js';
 const {sin, cos, PI, hypot, max, min, round, floor, tan} = Math, TAU = PI * 2;
 const IRON = [.1, .1, .105], STEEL = [.24, .25, .26], WHITE = [.55, .55, .53], RED = [.45, .04, .03], WOOD = [.17, .11, .065], LARCH = [.3, .18, .09], DECK = [.24, .17, .11];
 const STONE = [.2, .195, .185], GRANITE = [.27, .265, .255], BRONZE = [.07, .075, .06], ROOF = [.12, .07, .045], PLASTER = [.52, .5, .45], DOME = [.56, .58, .6], TRACK = [.4, .41, .41], MATTING = [.06, .115, .05];
+const CONCRETE = [.3, .295, .285], BENCH = [[.07, .13, .3], [.34, .05, .045]];
 const PAINT = [[.42, .2, .04], [.35, .07, .03], [.2, .09, .04], [.12, .17, .3], [.45, .32, .08]];       // carved crosses
 const SQUARE = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 const SMALL = 1800, FAR = 14000, KEY = 32;
@@ -165,6 +166,45 @@ function jump(s, line, terrain, o) {
   };
   for (let i = 0; i < M; i++) for (let k = -3; k < 3; k++) s.quad(edge(i, (k + 1) / 3), edge(i, k / 3), edge(i + 1, k / 3), edge(i + 1, (k + 1) / 3), MATTING);
 }
+// Rows of seats that rise away from the slope. Rays from the point the spectators look at cut the plan into a front and a back.
+function stand(s, plan, [cx, cn], walk, terrain, o) {
+  const cut = a => {
+    const dx = sin(a), dn = cos(a), hits = [];
+    plan.forEach(([bx, bn], i) => {
+      const [ax, an] = plan[(i || plan.length) - 1], ux = bx - ax, un = bn - an, det = ux * dn - un * dx;
+      if (Math.abs(det) < 1e-9) return;
+      const t = ((cx - ax) * dn - (cn - an) * dx) / det, far = Math.abs(dx) > Math.abs(dn) ? (ax + ux * t - cx) / dx : (an + un * t - cn) / dn;
+      if (t >= 0 && t <= 1 && far > 0) hits.push(far);
+    });
+    return hits.length > 1 ? [min(...hits), max(...hits)] : null;
+  };
+  // The widest gap between the corners is where the plan is open.
+  const turns = plan.map(([x, n]) => Math.atan2(x - cx, n - cn)).sort((a, b) => a - b), gaps = turns.map((a, i) => (i ? a - turns[i - 1] : a - turns[turns.length - 1] + TAU)), open = gaps.indexOf(max(...gaps));
+  const from = turns[open] + .004, whole = TAU - gaps[open] - .008, reach = hypot(plan[0][0] - cx, plan[0][1] - cn), N = max(4, round(whole * reach / 2.2)), rays = [];
+  for (let i = 0; i <= N; i++) { const a = from + whole * i / N, hit = cut(a); if (hit) rays.push([a, ...hit]); }
+  const place = ([a, r0, r1], t, y) => { const r = r0 + (r1 - r0) * t; return [cx + sin(a) * r - o[0], y, -(cn + cos(a) * r) - o[2]]; }, ground = ([a, r0, r1], t) => { const r = r0 + (r1 - r0) * t; return terrain.height(cx + sin(a) * r, cn + cos(a) * r) - o[1]; };
+  const deep = rays.reduce((m, q) => max(m, q[2] - q[1]), 0), rows = walk ? 1 : max(3, round(deep / .95));
+  // Every ray has its own first row, on the ground, and climbs half a metre with every metre it goes back.
+  const low = rays.map(q => max(ground(q, 0), ground(q, .1)) + (walk ? 0 : .5)), high = rays.map((q, i) => walk ? max(ground(q, 0), ground(q, 1)) + 5.6 : max(low[i] + (q[2] - q[1]) * .5, ground(q, 1) + .4)), y = (i, k) => low[i] + (high[i] - low[i]) * (rows > 1 ? k / (rows - 1) : 1);
+  for (let i = 1; i < rays.length; i++) {
+    const a = rays[i - 1], b = rays[i], aisle = !walk && i % 6 === 3;
+    for (let k = 0; k < rows; k++) {
+      const p = k / rows, q = (k + 1) / rows, A = y(i - 1, k), B = y(i, k), under = k ? [y(i - 1, k - 1), y(i, k - 1)] : [ground(a, 0) - 1, ground(b, 0) - 1];
+      s.quad(place(a, p, A), place(b, p, B), place(b, q, B), place(a, q, A), aisle ? CONCRETE.map(v => v * .8) : CONCRETE);
+      s.quad(place(a, p, under[0]), place(b, p, under[1]), place(b, p, B), place(a, p, A), CONCRETE.map(v => v * .7));
+      if (!walk && !aisle) s.beam(place(a, p + .55 / rows, A + .42), place(b, p + .55 / rows, B + .42), .38, .07, BENCH[floor(i / 6 + .5) % 2]);
+    }
+    const back = [ground(a, 1) - 1, ground(b, 1) - 1], A = y(i - 1, rows - 1), B = y(i, rows - 1);
+    s.quad(place(b, 1, back[1]), place(a, 1, back[0]), place(a, 1, A), place(b, 1, B), CONCRETE.map(v => v * .85));
+    for (const up of [.55, 1.1]) s.beam(place(a, 1, A + up), place(b, 1, B + up), .05, .05, STEEL);
+    s.beam(place(a, 1, A), place(a, 1, A + 1.1), .06, .06, STEEL);
+  }
+  // The two ends are closed.
+  for (const [i, e] of [[0, 1], [rays.length - 1, -1]]) for (let k = 0; k < rows; k++) {
+    const q = rays[i], p = [place(q, k / rows, ground(q, k / rows) - 1), place(q, (k + 1) / rows, ground(q, (k + 1) / rows) - 1), place(q, (k + 1) / rows, y(i, k)), place(q, k / rows, y(i, k))];
+    s.quad(...(e > 0 ? p : p.reverse()), CONCRETE.map(v => v * .85));
+  }
+}
 // Painted crosses with little roofs, scattered under the trees.
 function yard(s, line, terrain, o) {
   const inside = (x, n) => line.reduce((odd, [bx, bn], i) => { const [ax, an] = line[(i || line.length) - 1]; return an > n !== bn > n && x < (bx - ax) * (n - an) / (bn - an) + ax ? !odd : odd; }, false);
@@ -189,7 +229,7 @@ export function createLandmarks(scene, terrain, uniforms, buildings, list) {
     const l = m.l?.map(q => q.map(v => v / 10)), p = (m.p || m.l[0]).map(v => v / 10), i = floor(p[0] / size), j = floor(p[1] / size), alone = Boolean(PLAIN[m.k] || l || m.k === 'chimney' || m.k === 'dome');
     const key = alone ? groups.size : `${i}_${j}`;
     if (!groups.has(key)) groups.set(key, {i, j, alone, list: [], origin: [p[0], p[2], -p[1]], parts: null});
-    groups.get(key).list.push({k: m.k, p, l, turn: (m.t || 0) / 1000});
+    groups.get(key).list.push({k: m.k, p, l, walk: m.walk, eye: m.c?.map(v => v / 10), turn: (m.t || 0) / 1000});
     if (NARROW[m.k]) post(p[0], p[1], NARROW[m.k]);
   }
   function add(s, shift, moving) {
@@ -207,8 +247,9 @@ export function createLandmarks(scene, terrain, uniforms, buildings, list) {
   }
   function build(group) {
     const near = new Solid(), far = new Solid(), o = group.origin, shift = {value: new T.Vector3()};
-    for (const {k, p, l, turn} of group.list) {
+    for (const {k, p, l, turn, eye, walk} of group.list) {
       if (k === 'jump') { jump(near, l, terrain, o); continue; }
+      if (k === 'stand') { stand(near, l, eye, walk, terrain, o); continue; }
       if (k === 'yard') { for (const [x, n] of yard(near, l, terrain, o)) post(x, n, .25); continue; }
       const c = cos(turn), s = sin(turn), at = (x, y, z) => [p[0] - o[0] + x * c + z * s, p[2] - o[1] + y, -p[1] - o[2] + z * c - x * s];
       // The dome of an observatory stands on its roof.

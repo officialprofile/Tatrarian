@@ -20,7 +20,7 @@ const el = (tag, cls, text) => {
   return node;
 };
 
-export function createPlaces({places, valleys, trails, marks, terrain, camera, controls, gallery, dom}) {
+export function createPlaces({places, valleys, trails, marks, terrain, camera, controls, gallery, dom, enter}) {
   // Important summits come first: named in Wikipedia and high.
   for (const p of places) {
     p.r = (RANK[p.k]?.[0] || 1) + (p.d ? 2 : 0) + (p.k === 'peak' ? Math.max(0, p.e - 1800) / 400 : 0);
@@ -58,7 +58,7 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
     let used = 0;
     const w = innerWidth, h = innerHeight, kept = [controls.outline(), ...panels].filter(Boolean);
     for (const p of visible) {
-      if (used >= amount[1]) break;
+      if (used >= amount[1] || controls.state.under || controls.state.inside) break;
       v.set(p.x, top(p.x, p.y) + 12 + (p.up || 0), -p.y).project(camera);
       if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || (1 - v.y) * h / 2 < 100) continue;
       const sx = (v.x + 1) * w / 2, sy = (1 - v.y) * h / 2, half = 14 + p.n.length * 3.6;
@@ -70,7 +70,11 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
       if (!node) {
         node = pool[used] = el('button', 'label');
         node.append(el('b'), el('small'));
-        node.onclick = () => show(node.place);
+        // Names open with two clicks as everything in the landscape does; with the keyboard at once.
+        node.onclick = e => {
+          if (!e.detail || node.asked === node.place && e.timeStamp - node.at < 450) show(node.place);
+          Object.assign(node, {asked: node.place, at: e.timeStamp});
+        };
         dom.labels.append(node);
       }
       used++;
@@ -100,8 +104,9 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
   // The name for an arbitrary point of the map.
   function identify(x, n) {
     const {near, first, valley} = around(x, n);
-    const lake = first('lake');
-    if (terrain.cover(x, n) === 7 && lake && lake[1] < 700) return {title: lake[0].n, place: lake[0], valley};
+    // The lake one is in; the middle of a small one next to it may be closer.
+    const water = terrain.cover(x, n) === 7, here = water && terrain.lake(x, n), lake = here && near.find(([p, d]) => d < 900 && p.k === 'lake' && terrain.lake(p.x, p.y) === here) || first('lake');
+    if (water && lake && lake[1] < 700) return {title: lake[0].n, place: lake[0], valley};
     const close = near.find(([p, d]) => d < (p.k === 'peak' || p.k === 'hut' ? 180 : 120));
     if (close) return {title: close[0].n, place: close[0], valley};
     if (valley) return {title: valley, valley};
@@ -127,7 +132,8 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
   function card(title, lines, extra, photo) {
     dom.results.replaceChildren();
     dom.card.replaceChildren();
-    const close = el('button', 'close', '×');
+    const close = el('button', 'close');
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
     close.setAttribute('aria-label', 'Zamknij');
     close.onclick = hide;
     if (photo) dom.card.append(photo);
@@ -143,16 +149,18 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
     selected = p || null;
     const x = at ? at.x : p.x, n = at ? at.n : p.y;
     const found = p ? {title: p.n, place: p, valley: around(x, n).valley} : identify(x, n);
-    const item = found.place, h = Math.round(item ? item.e : height(x, n));
+    const item = found.place, h = Math.round(item ? item.e : height(x, n)), deep = item?.k === 'lake' && terrain.lake(item.x, item.y)?.deep;
     const trail = trails.filter(t => t.s.some(s => lineDistance(x, n, s) < 60));
-    const extra = el('div', 'actions'), go = el('button', '', 'Przenieś');
+    const extra = el('div', 'actions'), go = el('button', '', 'Przenieś'), way = item && enter(item);
     go.onclick = () => { go.blur(); controls.goTo(item?.x ?? x, item?.y ?? n, ...item?.k === 'landmark' ? [50, 170] : []); };
     extra.append(go);
+    if (way) { const b = el('button', '', 'Wejdź'); b.onclick = () => { hide(); way(); }; extra.append(b); }
     if (item?.wiki) extra.append(link('', 'Wikipedia →', `https://pl.wikipedia.org/wiki/${encodeURIComponent(item.wiki)}`));
     card(found.title, [
-      ['kind', [item && KINDS[item.k], `${h} m n.p.m.`, belt(h)].filter(Boolean).join(' · ')],
+      ['kind', [item && KINDS[item.k], `${h} m n.p.m.`, deep ? `głębokość ${String(deep).replace('.', ',')} m` : belt(h)].filter(Boolean).join(' · ')],
       ['sk', item?.sk && `po słowacku: ${item.sk}`],
       ['where', found.valley && found.valley !== found.title && found.valley],
+      ['where', item?.k === 'cave' && !way && 'nieudostępniona turystom'],
       ['desc', item?.d],
       ['trail', trail.length && `szlak: ${[...new Set(trail.map(t => t.n || t.c))].slice(0, 3).join(' · ')}`]
     ], extra, item?.i && photograph(item.i, item.wiki));
@@ -194,7 +202,7 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
   });
 
   return {
-    refresh, place, hit, pick, show, identify, around, card, hide,
+    refresh, place, hit, pick, show, identify, around, card, hide, photograph, link,
     // groups: which kinds of names to show; size: a key of AMOUNT.
     choose(groups, size) { shown = new Set(groups.flatMap(g => GROUPS[g][1])); amount = AMOUNT[size]; refresh(); }
   };

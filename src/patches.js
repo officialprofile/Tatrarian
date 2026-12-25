@@ -23,11 +23,11 @@ const MELT = .1, NEAR = 100;
 const shown = (d, reach) => d < NEAR ? d : NEAR + (d - NEAR) * reach;
 export const INSTANCE = `
   attribute vec4 slot, look, more;
-  uniform vec4 range, camp[2]; uniform float soft, reach;
+  uniform vec4 range, camp[3]; uniform float soft, reach;
   varying vec2 vMelt;
   float presence(){
-    // Nothing grows under the campfire or the tent.
-    if (distance(slot.xz, camp[0].xz) < camp[0].w || distance(slot.xz, camp[1].xz) < camp[1].w) { vMelt = vec2(0.); return 0.; }
+    // Nothing grows under the campfire or the tent, or in the mouth of a cave; the house one is in is not seen from inside.
+    if (distance(slot.xz, camp[0].xz) < camp[0].w || distance(slot.xz, camp[1].xz) < camp[1].w || distance(slot.xz, camp[2].xz) < camp[2].w) { vMelt = vec2(0.); return 0.; }
     float d = distance(cameraPosition, slot.xyz), seed = fract(look.w * 7.31), a = mix(range.x, range.y, seed), b = mix(range.z, range.w, seed);
     d = d < ${NEAR}. ? d : ${NEAR}. + (d - ${NEAR}.) / reach;
     vMelt = vec2(a > 0. ? smoothstep(a * ${1 - MELT}, a * ${1 + MELT}, d) : 1., soft > 0. ? 0. : smoothstep(b * ${1 - MELT}, b * ${1 + MELT}, d));
@@ -45,19 +45,19 @@ export function material(uniforms, {range, soft = 0, vertex, fragment, side = T.
 
 // Those that are visible from furthest away come first, so that a distant patch draws only its beginning.
 const BINS = 32, order = seed => BINS - 1 - Math.floor(seed * 7.31 % 1 * BINS);
-function sorted({slot, look, more, count}) {
-  const at = new Uint32Array(BINS + 1), out = [slot, look, more].map(a => a && new Float32Array(count * 4));
+function sorted({slot, look, more, door, count}) {
+  const at = new Uint32Array(BINS + 1), out = [slot, look, more, door].map(a => a && new Float32Array(count * 4));
   for (let k = 0; k < count; k++) at[order(look[k * 4 + 3]) + 1]++;
   for (let b = 0; b < BINS; b++) at[b + 1] += at[b];
   for (let k = 0; k < count; k++) {
     const to = at[order(look[k * 4 + 3])]++;
-    [slot, look, more].forEach((a, m) => { if (a) for (let c = 0; c < 4; c++) out[m][to * 4 + c] = a[k * 4 + c]; });
+    [slot, look, more, door].forEach((a, m) => { if (a) for (let c = 0; c < 4; c++) out[m][to * 4 + c] = a[k * 4 + c]; });
   }
-  return {slot: out[0], look: out[1], more: out[2]};
+  return {slot: out[0], look: out[1], more: out[2], door: out[3]};
 }
 
 // levels: [{geometry, material, from, to}]; fill(pi, pn, size) returns {slot, look, count}
-// and, for houses, more: four further numbers per instance.
+// and, for houses, more and door: four further numbers each per instance.
 export function createPatches(scene, terrain, {size, levels, fill, margin = 10}) {
   const live = new Map(), radius = Math.max(...levels.map(l => l.to)) * (1 + MELT), across = terrain.size / size;
   let queue = [], last = {x: 1e9, n: 1e9, reach: 0};
@@ -69,7 +69,7 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
 
   function build(i, j) {
     const ci = Math.floor(i / across), cj = Math.floor(j / across), fine = terrain.fine(ci, cj);
-    const filled = fill(i, j, size), {count} = filled, {slot, look, more} = sorted(filled), meshes = [];
+    const filled = fill(i, j, size), {count} = filled, {slot, look, more, door} = sorted(filled), meshes = [];
     if (count) {
       let lo = Infinity, hi = -Infinity;
       for (let k = 1; k < count * 4; k += 4) { lo = Math.min(lo, slot[k]); hi = Math.max(hi, slot[k]); }
@@ -83,6 +83,7 @@ export function createPatches(scene, terrain, {size, levels, fill, margin = 10})
         g.setAttribute('slot', a);
         g.setAttribute('look', b);
         if (more) g.setAttribute('more', new T.InstancedBufferAttribute(more, 4));
+        if (door) g.setAttribute('door', new T.InstancedBufferAttribute(door, 4));
         g.instanceCount = count;
         g.boundingSphere = ball;
         const mesh = new T.Mesh(g, l.material);
