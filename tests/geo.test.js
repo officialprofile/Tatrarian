@@ -14,6 +14,7 @@ import {createGround} from '../src/ground.js';
 import {sharpen} from '../src/detail.js';
 import {SPEC, shaping} from '../src/quadruped.js';
 import {finish} from '../src/creature.js';
+import {CLIPS} from '../src/sound.js';
 
 test('height unpacking undoes the two-way differences', () => {
   // 2 x 3 grid in decimetres, packed as in pipeline/build.py.
@@ -154,6 +155,14 @@ test('streams run downhill', {skip: !existsSync(new URL('streams.json', data))},
     for (let i = 1; i < p.length; i++) { all++; if (y[i] > y[i - 1] + .3) up++; }
   }
   assert.ok(all > 5000 && up / all < .02, `${up} of ${all} steps go up`);
+});
+
+test('every recorded voice is there and its author is named', () => {
+  const at = new URL('../public/voices/', import.meta.url), credits = readFileSync(new URL('autorzy.txt', at), 'utf8');
+  for (const [kind, [count]] of Object.entries(CLIPS)) for (let k = 1; k <= count; k++) {
+    assert.ok(existsSync(new URL(`${kind}${k}.mp3`, at)), `${kind}${k}`);
+    assert.ok(credits.includes(`${kind}${k}.mp3`), `author of ${kind}${k}`);
+  }
 });
 
 test('roads and lifts', {skip: !existsSync(new URL('lifts.json', data))}, () => {

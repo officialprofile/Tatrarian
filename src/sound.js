@@ -1,4 +1,8 @@
-// Every sound is synthesised here: wind, forest, water, birds, animals, steps.
+// Wind, forest, water, steps and a few voices are synthesised here; most animals are recordings.
+
+// Clips in public/voices, <kind>1.mp3 and so on (cut by pipeline/voices.py): [how many, loudness].
+export const CLIPS = {bear: [4, 1], deer: [2, .9], fox: [4, .6], lynx: [3, .7], marmot: [3, .7], chamois: [2, .6], raven: [2, .55], eagle: [2, .4], falcon: [2, .4], nutcracker: [3, .4],
+  owl: [2, .6], cuckoo: [2, .5], chaffinch: [3, .4], tit: [2, .3], woodpecker: [1, .7], pipit: [2, .3]};
 
 export function createSound() {
   let ctx, out, muffle, echoBus, noise, layers, timer = 0, on = false;
@@ -96,30 +100,32 @@ export function createSound() {
     src.start(t, rnd(0, 3), dur + .05);
   }
 
+  // A recording; far: metres to the animal, whose voice grows quiet and dull on the way.
+  const loaded = {};
+  async function play(kind, pan, far) {
+    const [count, gain] = CLIPS[kind], file = `voices/${kind}${1 + Math.floor(Math.random() * count)}.mp3`;
+    loaded[file] ??= fetch(file).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data));
+    let buffer;
+    try { buffer = await loaded[file]; } catch { delete loaded[file]; return; }
+    const src = ctx.createBufferSource(), air = ctx.createBiquadFilter(), amp = ctx.createGain(), side = ctx.createStereoPanner();
+    src.buffer = buffer;
+    src.playbackRate.value = rnd(.95, 1.05);
+    air.type = 'lowpass';
+    air.frequency.value = 16000 / (1 + far / 60);
+    amp.gain.value = gain * rnd(.8, 1.1) / (1 + far / 40);
+    side.pan.value = pan;
+    src.connect(air).connect(amp).connect(side).connect(out);
+    side.connect(echoBus);
+    src.start();
+  }
+
   const voices = {
-    chaffinch(pan) {
-      for (let i = 0; i < 9; i++) tone({at: i * .09, f: 5200 - i * 260, to: 3600 - i * 150, dur: .07, gain: .05, pan});
-      tone({at: .83, f: 2600, to: 4800, dur: .18, gain: .06, pan});
-    },
-    tit(pan) { for (let i = 0; i < 4; i++) { tone({at: i * .42, f: 6100, dur: .12, gain: .035, pan}); tone({at: i * .42 + .15, f: 4700, dur: .16, gain: .035, pan}); } },
-    cuckoo(pan) { for (let i = 0; i < 3; i++) { tone({at: i * 1.1, f: 690, to: 670, dur: .24, gain: .07, pan}); tone({at: i * 1.1 + .34, f: 545, to: 530, dur: .34, gain: .07, pan}); } },
-    woodpecker(pan) { for (let i = 0; i < 16; i++) click({at: i * .047, f: 900, q: 5, dur: .035, gain: .5 * (1 - i / 22), pan}); },
     accentor(pan) { for (let i = 0; i < 14; i++) tone({at: i * .11, f: rnd(2600, 5600), to: rnd(2600, 5600), dur: rnd(.05, .11), gain: .035, pan}); },
-    pipit(pan) { for (let i = 0; i < 12; i++) tone({at: i * (.2 - i * .009), f: 4300, to: 3300, dur: .08, gain: .04, pan}); },
-    raven(pan) { for (let i = 0; i < 3; i++) tone({at: i * .48, f: 520, to: 390, dur: .26, gain: .09, type: 'sawtooth', vibrato: 80, rate: 68, filter: 1500, pan}); },
-    eagle(pan) { for (let i = 0; i < 3; i++) tone({at: i * .7, f: 3100, to: 2100, dur: .45, gain: .045, type: 'triangle', vibrato: 60, rate: 22, pan}); },
-    falcon(pan) { for (let i = 0; i < 8; i++) tone({at: i * .17, f: 2700, to: 2250, dur: .12, gain: .05, type: 'sawtooth', filter: 4200, vibrato: 90, rate: 45, pan}); },
-    owl(pan) { tone({f: 420, to: 390, dur: .7, gain: .1, pan}); tone({at: 1.6, f: 430, to: 380, dur: 1.3, gain: .1, vibrato: 18, rate: 9, pan}); },
-    marmot(pan) { for (let i = 0; i < 5; i++) tone({at: i * .36, f: 2500, to: 2900, dur: .16, gain: .13, type: 'triangle', pan}); },
-    chamois(pan) { for (let i = 0; i < 2; i++) click({at: i * .5, f: 1700, q: 1.2, dur: .22, gain: .45, pan}); },
-    deer(pan) { tone({f: 130, to: 230, dur: .7, gain: .16, type: 'sawtooth', vibrato: 9, rate: 34, filter: 800, pan}); tone({at: .7, f: 230, to: 95, dur: 1.3, gain: .15, type: 'sawtooth', vibrato: 12, rate: 27, filter: 700, pan}); },
-    bear(pan) { for (let i = 0; i < 2; i++) tone({at: i * 1.1, f: 95, to: 62, dur: .9, gain: .22, type: 'sawtooth', vibrato: 22, rate: 47, filter: 420, pan}); },
-    fox(pan) { for (let i = 0; i < 3; i++) tone({at: i * .55, f: 900, to: 620, dur: .18, gain: .08, type: 'sawtooth', filter: 2200, vibrato: 90, rate: 60, pan}); },
-    lynx(pan) { for (let i = 0; i < 2; i++) tone({at: i * 1.3, f: 330, to: 560, dur: .8, gain: .07, type: 'sawtooth', vibrato: 26, rate: 31, filter: 1300, pan}); },
-    nutcracker(pan) { for (let i = 0; i < 4; i++) tone({at: i * .3, f: 1250, to: 1050, dur: .2, gain: .05, type: 'sawtooth', vibrato: 210, rate: 74, filter: 3200, pan}); },
     wallcreeper(pan) { [2900, 3400, 3900, 5200].forEach((f, i) => tone({at: i * .22, f, to: f * 1.12, dur: .2 + i * .06, gain: .03, pan})); },
     rockfall(pan) { let at = 0; for (let i = 0; i < 14; i++) { at += rnd(.04, .22); click({at, f: rnd(350, 1900), q: 2, dur: rnd(.05, .16), gain: .5 * Math.random() * (1 - i / 16), pan}); } }
   };
+
+  const voice = (name, pan = 0, far = 10) => CLIPS[name] ? play(name, pan, far) : voices[name](pan);
 
   // One step: heel and toe, different on every ground.
   //          [centre of the noise in Hz, sharpness, length, loudness, crumbs]
@@ -256,7 +262,7 @@ export function createSound() {
         timer = env.sun < -.02 && !dusk ? rnd(35, 90) : env.winter ? rnd(25, 70) : dusk ? rnd(5, 15) : rnd(11, 32);
         if (env.above < 80 && !env.under && !env.inside && !env.rain && env.wind < 1.8) {
           const list = choose(env);
-          voices[list[Math.floor(Math.random() * list.length)]](rnd(-.8, .8));
+          voice(list[Math.floor(Math.random() * list.length)], rnd(-.8, .8), rnd(10, 90));
         }
       }
     },
@@ -276,6 +282,6 @@ export function createSound() {
     rumble(...a) { if (on) rumble(...a); },
     // A stone hitting rock.
     knock(loud, delay, pan) { if (on) { click({at: delay, f: rnd(180, 420), q: 1.4, dur: rnd(.08, .2), gain: 1.6 * loud, pan}); click({at: delay + .01, f: rnd(700, 1900), q: 2, dur: rnd(.04, .1), gain: .8 * loud, pan}); } },
-    voice(name, pan = 0) { if (on && voices[name]) voices[name](pan); }
+    voice(...a) { if (on) voice(...a); }
   };
 }

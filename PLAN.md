@@ -1,6 +1,6 @@
 # Tatrarian: plan
 
-> Aktualizacja: aplikacja powstała od zera, bez sierra-water; siatka terenu ma 5 m w całych Tatrach, do wyboru są lis, orzeł, turysta i duch, dźwięki są syntezowane. Aktualny opis: README.md.
+> Aktualizacja: aplikacja powstała od zera, bez sierra-water; siatka terenu ma 5 m w całych Tatrach, do wyboru są lis, orzeł, turysta i duch, głosy zwierząt to nagrania, pozostałe dźwięki są syntezowane. Aktualny opis: README.md.
 
 Przeglądarkowa eksploracja Tatr na prawdziwym modelu terenu z lotniczego skaningu (LiDAR). Statyczna strona na GitHub Pages, bez serwera.
 

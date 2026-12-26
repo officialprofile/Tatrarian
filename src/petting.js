@@ -17,6 +17,9 @@ export function createPetting(animals, state) {
   function end() {
     if (!pet) return;
     pet.petted = false;
+    // It stands for a moment longer and then goes its own way.
+    pet.rest = 1.5 + Math.random() * 1.5;
+    pet.leaves = 12 + Math.random() * 8;
     if (state.errand?.pet) state.errand = null;
     pet = null;
   }

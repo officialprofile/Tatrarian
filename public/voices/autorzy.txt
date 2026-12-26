@@ -1,0 +1,24 @@
+Głosy zwierząt to krótkie fragmenty tych nagrań, przefiltrowane i z wyrównaną głośnością.
+Fragmenty nagrania na licencji CC BY-SA 3.0 są udostępnione na tej samej licencji.
+
+bear1.mp3, bear2.mp3: YleArkisto, CC BY 4.0, https://freesound.org/s/249443/
+bear3.mp3, bear4.mp3: YleArkisto, CC BY 4.0, https://freesound.org/s/249441/
+deer1.mp3, deer2.mp3: Jugrü, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Hirsch_roehrt.ogg
+fox1.mp3, fox2.mp3, fox3.mp3: Tommy Andriollo, CC BY 4.0, https://www.inaturalist.org/observations/374451863
+fox4.mp3: Andrejus Gaidamavičius, CC BY 4.0, https://www.inaturalist.org/observations/341566866
+lynx1.mp3, lynx2.mp3, lynx3.mp3: Aurelijus Narbutas, CC BY 4.0, https://www.inaturalist.org/observations/343477386
+marmot1.mp3, marmot2.mp3, marmot3.mp3: Sacha.Julien, CC0, https://freesound.org/s/740057/
+chamois1.mp3: Philipp Pavelka, CC BY 4.0, https://www.inaturalist.org/observations/15486090
+chamois2.mp3: Luca Milan Neuhaus, CC BY 4.0, https://www.inaturalist.org/observations/190197357
+raven1.mp3, raven2.mp3: NPS, David Restivo, domena publiczna, https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Common_Raven_-_001.mp3
+eagle1.mp3, eagle2.mp3: Bubulcus, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Golden_eagle.ogg
+falcon1.mp3, falcon2.mp3: autor anonimowy, CC0, https://www.inaturalist.org/observations/188970662
+nutcracker1.mp3, nutcracker2.mp3: s_schizik, CC BY 4.0, https://www.inaturalist.org/observations/397433821
+nutcracker3.mp3: Yves Bas, CC BY 4.0, https://www.inaturalist.org/observations/92661276
+owl1.mp3, owl2.mp3: YleArkisto, CC BY 4.0, https://freesound.org/s/243806/
+cuckoo1.mp3, cuckoo2.mp3: YleArkisto, CC BY 4.0, https://freesound.org/s/352125/
+chaffinch1.mp3, chaffinch2.mp3: autor anonimowy, CC0, https://www.inaturalist.org/observations/13639116
+chaffinch3.mp3: Andrew Skotnicki, CC BY 4.0, https://www.inaturalist.org/observations/126596464
+tit1.mp3, tit2.mp3: Andrejus Gaidamavičius, CC BY 4.0, https://www.inaturalist.org/observations/414556333
+woodpecker1.mp3: E. A., CC BY 4.0, https://www.inaturalist.org/observations/199291898
+pipit1.mp3, pipit2.mp3: Stuart Fisher, CC BY 4.0, https://www.inaturalist.org/observations/72644935

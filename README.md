@@ -34,7 +34,7 @@ Trzy tryby: turysta (na ziemi, w wodzie i pod nią, w jaskiniach i budynkach), o
 
 Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać, czy kolory zanikają już z daleka, dopiero z bliska, czy wcale; oko obok zabiera kolory, ścieżki zostają. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Kropla obok wypuszcza wodę ze wszystkich jezior i rzek: poziom opada, po dnie można chodzić, a drugie kliknięcie wodę przywraca. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Kliknięcie głośnika wycisza dźwięk, suwak ustawia głośność. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
 
-Turysta może o każdej porze rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Zwierzęta nie uciekają; ciekawsze same podchodzą.
+Turysta może o każdej porze rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Zwierzęta nie uciekają; ciekawsze same podchodzą, a po chwili bez głaskania odchodzą.
 
 Do siedmiu jaskiń udostępnionych turystom i do budynków z drzwiami prowadzi też przycisk „Wejdź” na karcie miejsca. W jaskini turysta wspina się na progi sam, wystarczy iść. Mapa pokazuje wtedy plan jaskini, a pod wodą głębokość jeziora.
 
@@ -47,6 +47,7 @@ Miesiąc decyduje, czy opady to deszcz, czy śnieg. Zmienia też wysokość śni
 - Nazwy, szlaki, drogi, koleje linowe, wody, pokrycie, budynki: © autorzy OpenStreetMap (ODbL)
 - Opisy miejsc, głębokości stawów, wymiary jaskiń: Wikipedia (CC BY-SA 4.0)
 - Zdjęcia: Wikimedia Commons, wczytywane stamtąd; autor i licencja są przy każdym zdjęciu
+- Głosy zwierząt: nagrania z Freesound, iNaturalist i Wikimedia Commons; autorzy i licencje (CC0, CC BY, CC BY-SA, domena publiczna) w [public/voices/autorzy.txt](public/voices/autorzy.txt). Płochacz, pomurnik i pozostałe dźwięki są syntezowane
 - Obecna pogoda: Open-Meteo (CC BY 4.0)
 
 Drzewa stoją tam, gdzie wskazuje mapa koron, ale pojedyncze drzewa, kwiaty, głazy i wygląd budynków są wygenerowane.

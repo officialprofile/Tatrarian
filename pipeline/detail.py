@@ -50,6 +50,12 @@ def standing():
         for p, q in zip(pts, pts[1:]):
             for t in np.linspace(0, 1, 2 + int(np.hypot(*(q - p)) / CELL)):
                 mark(*(p + (q - p) * t))
+    # Water runs over the triangles of the 5 m grid too.
+    for s in load('streams'):
+        pts = np.cumsum(np.reshape(s['p'], (-1, 2)), 0) / 10
+        for p, q in zip(pts, pts[1:]):
+            for t in np.linspace(0, 1, 2 + int(np.hypot(*(q - p)) / CELL)):
+                mark(*(p + (q - p) * t))
     return at
 
 

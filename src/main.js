@@ -113,7 +113,7 @@ async function start() {
   const caves = createCaves(scene, terrain, uniforms, hollows), rooms = createRooms(scene, terrain, uniforms, buildings, places);
   const inside = createInside({scene, camera, terrain, uniforms, caves, rooms, buildings, controls, camp, curtain: $('curtain')});
   const map = createMinimap($('mapBox'), $('map'), terrain, trails, controls, () => inside.here?.kind === 'cave' ? inside.here.cave : null);
-  const animals = createWildlife(scene, terrain, flora, buildings, bridges, uniforms, camera, controls.state, {onAppear: kind => sound.voice(kind, Math.random() - .5)});
+  const animals = createWildlife(scene, terrain, flora, buildings, bridges, uniforms, camera, controls.state, {onAppear: (...a) => sound.voice(...a)});
   const petting = createPetting(animals, controls.state);
   controls.state.crowd = animals.push;
   const life = createLakeLife(scene, terrain, uniforms, at => controls.bodies.hiker.joints.head.localToWorld(at.set(0, .02, .14)), {onBreath: () => sound.bubbles()});
@@ -359,7 +359,7 @@ async function start() {
     }
     const s = SPECIES[a.kind];
     ui.card(s.n, [['kind', s.latin], ['desc', s.d]]);
-    sound.voice(a.kind);
+    sound.voice(a.kind, 0, a.mesh.position.distanceTo(camera.position));
   });
   addEventListener('keydown', e => {
     if (e.target.closest?.('input,select')) return;

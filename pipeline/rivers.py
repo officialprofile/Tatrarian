@@ -262,10 +262,67 @@ def route(ways, open_, length, height, cover, area, gates, built, paved):
     return out
 
 
+def bottom(level, half):
+    """The bed under a stream with this level and half of its width."""
+    return level - np.minimum(.25 + .2 * half, .8)
+
+
+@nb.njit(cache=True)
+def corners(x, y):
+    """The triangle (see index() in terrain.js) under a point in cells: its corners and how much each of them counts."""
+    i, j = int(x), int(y)
+    u, v = x - i, y - j
+    if (i + j) % 2 == 0:
+        return (j, i, 1 - max(u, v)), (j, i + 1, max(0., u - v)), (j + 1, i, max(0., v - u)), (j + 1, i + 1, min(u, v))
+    return (j, i, max(0., 1 - u - v)), (j, i + 1, min(u, 1 - v)), (j + 1, i, min(1 - u, v)), (j + 1, i + 1, max(0., u + v - 1))
+
+
+@nb.njit(cache=True)
+def under(x, y, bed, whose, shape):
+    """The bed at every cell whose triangles the streams run over: that of the nearest point, of the lower stream where
+    two of them meet. A bank left standing there would make the water climb. Infinite elsewhere."""
+    lowest, value = np.full(shape, np.inf, np.float32), np.full(shape, np.inf, np.float32)
+    near, last = np.full(shape, np.inf, np.float32), np.full(shape, -1, np.int32)
+    for k in range(len(x)):
+        for j, i, share in corners(x[k], y[k]):
+            if share < .02:
+                continue
+            if last[j, i] != whose[k]:
+                lowest[j, i], near[j, i], last[j, i] = min(lowest[j, i], value[j, i]), np.inf, whose[k]
+            away = math.hypot(x[k] - i, y[k] - j)
+            if away < near[j, i]:
+                near[j, i], value[j, i] = away, bed[k]
+    return np.minimum(lowest, value)
+
+
+@nb.njit(cache=True)
+def ground_at(height, x, y):
+    """Heights of the drawn triangles at points in cells."""
+    out = np.zeros(len(x), np.float32)
+    for k in range(len(x)):
+        for j, i, share in corners(x[k], y[k]):
+            out[k] += share * height[j, i]
+    return out
+
+
+@nb.njit(cache=True)
+def hidden(ground, bed, whose, road, shore):
+    """Points of streams with no water to be seen: a road covers the bed, or a lower stream has cut a hole across it,
+    which the water, never climbing, would have to fill."""
+    out, level = np.zeros(len(ground), np.bool_), -np.inf
+    for k in range(len(ground) - 1, -1, -1):             # up the stream
+        if k == len(ground) - 1 or whose[k] != whose[k + 1]:
+            level = -np.inf
+        covered = road[k] and ground[k] - bed[k] > .6 and not shore[k]
+        level = -np.inf if covered else max(level, ground[k])
+        out[k] = covered or level - ground[k] > .6 and not shore[k]
+    return out
+
+
 def beds(streams, height, cover, firm):
     """Cut a bed for every stream [(x, y, level, half width)] (cells, metres) and close the gaps in its banks.
 
-    firm: cells that stay as they are."""
+    firm: cells that stay as they are. Returns the terrain, and for every stream where it is hidden."""
     fine = [[np.interp(np.linspace(0, len(s[0]) - 1, 3 * len(s[0]) - 2), range(len(s[0])), v) for v in s] for s in streams]
     x, y, level, half = map(np.concatenate, zip(*fine))
     near, which = np.full((H, W), 99, np.float32), np.zeros((H, W), np.int32)
@@ -274,8 +331,17 @@ def beds(streams, height, cover, firm):
     level, half, cut = level[which], half[which], cut[which]
     dry, beside = (cover & 7 != 7) & ~firm, near * CELL - half - 3.6        # metres from the edge of the bed
     bed, bank = dry & (beside < 0), dry & (beside >= 0) & (beside < 6)
-    height[bed] = (level - np.minimum(.25 + .2 * half, .8))[bed]
+    height[bed] = bottom(level, half)[bed]
     # Where the bed was cut deep its banks sink with it; ground lower than the water beside it is raised a little.
     sunk = np.maximum(height - cut, np.minimum(height, level + .1 + 1.3 * beside))
     height[bank] = np.maximum(sunk, np.minimum(level + .15, height + 1.5))[bank]
-    return height
+    x, y = np.clip(x, 0, W - 1.01), np.clip(y, 0, H - 1.01)
+    lows, sizes = bottom(*map(np.concatenate, list(zip(*fine))[2:])), [len(s[0]) for s in fine]
+    whose = np.repeat(np.arange(len(fine)), sizes)
+    low = under(x, y, lows, whose, height.shape)
+    run = np.isfinite(low) & (cover & 7 != 7) & ~firm
+    height[run] = low[run]
+    shore = ndimage.binary_dilation(cover & 7 == 7)[np.round(y).astype(int), np.round(x).astype(int)]
+    road = ground_at(firm.astype(np.float32), x, y) > .02
+    dark = hidden(ground_at(height, x, y), lows, whose, road, shore)
+    return height, [part[::3] for part in np.split(dark, np.cumsum(sizes)[:-1])]

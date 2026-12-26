@@ -174,7 +174,7 @@ export function lakeGeometry(tile, cells, cell) {
 }
 
 // ---- streams ----
-const NEAR = 900, STEP = 1.5, CLOSE = 80, CLOSE_STEP = .5, FADE = [58, 76];      // metres
+const NEAR = 900, STEP = 1.5, CLOSE = 80, CLOSE_STEP = .5, FADE = [58, 76], BACKWATER = 60;      // metres
 
 // Two copies of the pattern slide downstream in turns, so it never tears.
 const SLIDING = `
@@ -289,7 +289,7 @@ const mistFragment = `${LIGHT} ${AIR} varying float vFade; varying vec3 vWorld;
 
 // solid(x, n): height of the ground or of the stone lying there.
 export function createStreams(scene, terrain, uniforms, streams, solid) {
-  const {size, height, chunks} = terrain, lists = new Map(), live = new Map(), pixels = {value: 900}, cells = new Map(), closeUp = new Map();
+  const {size, height, level, chunks} = terrain, lists = new Map(), live = new Map(), pixels = {value: 900}, cells = new Map(), closeUp = new Map();
   streams.forEach((s, w) => s.p.forEach((p, i) => {
     if (!i) return;
     const q = s.p[i - 1], key = Math.floor((p[1] + q[1]) / 2 / size) * terrain.meta.nx + Math.floor((p[0] + q[0]) / 2 / size);
@@ -320,7 +320,7 @@ export function createStreams(scene, terrain, uniforms, streams, solid) {
             const s0 = (c[o] - a[o]) / 2, s1 = (d[o] - b[o]) / 2, limit = q => Math.max(-length, Math.min(length, q));
             return (2 * t ** 3 - 3 * t * t + 1) * b[o] + (t ** 3 - 2 * t * t + t) * limit(s0) + (3 * t * t - 2 * t ** 3) * c[o] + (t ** 3 - t * t) * limit(s1);
           });
-          out.push({x: m[0], n: m[1], v: v + length * t, w: w[0] + (w[1] - w[0]) * (i - 1 + t) / (p.length - 1)});
+          out.push({i, x: m[0], n: m[1], v: v + length * t, w: w[0] + (w[1] - w[0]) * (i - 1 + t) / (p.length - 1)});
         }
       }
       v += length;
@@ -335,21 +335,35 @@ export function createStreams(scene, terrain, uniforms, streams, solid) {
     for (let a = 0; a < list.length;) {
       let b = a;
       while (b + 1 < list.length && list[b + 1][0] === list[a][0] && list[b + 1][1] === list[b][1] + 1) b++;
-      const line = course(streams[list[a][0]], list[a][1], list[b][1], cell ? CLOSE_STEP : STEP), far = cell ? 6 : 2;
+      // Farther than is drawn here, to know how high the water stands.
+      const {p} = streams[list[a][0]], last = list[b][1];
+      let end = last;
+      for (let more = 0; more < BACKWATER && end < p.length - 1; end++) {
+        const [x, n] = p[end + 1];
+        if (!terrain.detail(Math.floor(x / size), Math.floor(n / size))) break;
+        more += Math.hypot(x - p[end][0], n - p[end][1]);
+      }
+      const line = course(streams[list[a][0]], list[a][1], end, cell ? CLOSE_STEP : STEP), far = cell ? 6 : 2;
       a = b + 1;
-      for (const q of line) q.y = height(q.x, q.n);
+      // Water does not climb: before a sill, or a lake, it stands as high as that.
+      for (let i = line.length - 1, over = -Infinity; i >= 0; i--) {
+        const q = line[i], bed = height(q.x, q.n);
+        q.y = over = Math.max(bed, over, level(q.x, q.n) - .2);
+        q.pool = q.y - bed;
+      }
       // The current changes gradually, even where the ground breaks from one plane to the next.
       const smoothly = 4 * far, fallAt = i => { const p = line[Math.max(0, i - far)], q = line[Math.min(line.length - 1, i + far)]; return Math.max(0, (p.y - q.y) / (Math.hypot(q.x - p.x, q.n - p.n) || 1)); }, raw = line.map((_, i) => fallAt(i));
       for (let pass = 0; pass < 2; pass++) { let sum = 0, count = 0; const from = raw.slice(); for (let i = -smoothly; i < line.length; i++) { if (i + smoothly < line.length) { sum += from[i + smoothly]; count++; } if (i - smoothly - 1 >= 0) { sum -= from[i - smoothly - 1]; count--; } if (i >= 0) raw[i] = sum / count; } }
       let fall = null;
       line.forEach((q, i) => {
+        if (q.i > last) return;
         const back = line[Math.max(0, i - far)], ahead = line[Math.min(line.length - 1, i + far)], run = Math.hypot(ahead.x - back.x, ahead.n - back.n) || 1;
         const slope = raw[i], tx = (ahead.x - back.x) / run, tn = (ahead.n - back.n) / run;
         const steep = T.MathUtils.smoothstep(slope, .5, 1.3), hw = q.w * .5 * (1 + .25 * Math.sin(q.v * .31) + .8 * steep) + .15, deep = Math.min(.4, .12 + .1 * hw), first = position.length / 3;
         for (const u of across) {
           const x = q.x + tn * u * hw, n = q.n - tx * u * hw, g = height(x, n);
           // Level from bank to bank and thin at the edges; higher ground simply stands out of it.
-          position.push(x, Math.min(q.y + deep, g + .06 + (deep + steep * .3) * (1 - u ** 4)), -n);
+          position.push(x, Math.min(q.y + deep, g + .06 + (deep + q.pool + steep * .3) * (1 - u ** 4)), -n);
           flow.push(u, q.v, .55 + 4.2 * Math.sqrt(Math.min(slope, 2.4)), T.MathUtils.smoothstep(slope, .06, .85));
           half.push(hw);
           if (!cell) continue;

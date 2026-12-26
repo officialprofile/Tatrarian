@@ -409,6 +409,13 @@ def streams(height, cover, roads, paved):
             if t.get('tunnel', 'no') == 'no':
                 open_.add(len(ways))
             ways.append(geo.line(e['geometry']))
+    # Some are drawn the wrong way round, up a slope from where nothing flows in.
+    level, fed = ground(height), {p for w in ways for p in w[1:]}
+    for k in sorted(open_):
+        w = [p for p in ways[k] if 0 < p[0] < (W - 1) * CELL and 0 < p[1] < (H - 1) * CELL]
+        climb = level(*w[-1]) - level(*w[0]) if len(w) > 1 else 0
+        if climb > 1.5 and climb > .02 * sum(map(math.dist, w, w[1:])) and ways[k][0] not in fed:
+            open_.remove(k)
     key = lambda p: (round(p[0], 1), round(p[1], 1))
     after, length, arrivals = {}, {}, {}
     for w in ways:
@@ -431,7 +438,7 @@ def streams(height, cover, roads, paved):
     width_at = lambda k, at: ends[k][0] + (ends[k][1] - ends[k][0]) * min(1, at / ends[k][2])
     built, area_ = houses(), rivers.drainage(height)
     gates, bridges, spans = ways_.meet(ways, open_, width_at, roads, area_, built)
-    out, cuts = [], []
+    cuts = []
     for k, x, y, level, wet, pipe in rivers.route(ways, open_, length, height, cover, area_, gates, built, paved):
         width = np.linspace(wide(ways[k][0]), wide(ways[k][-1]), len(x))
         # Lakes and wide rivers have a bed and a surface of their own; in a pipe there is nothing to see.
@@ -444,8 +451,6 @@ def streams(height, cover, roads, paved):
                 a0, a1 = start if pipe[a0] else a0, m if pipe[a1 - 1] else a1
                 if not gone[start] and a1 - a0 > 1:
                     cuts.append([v[a0:a1] for v in (x, y, level, width / 2)])
-                    line = list(zip((x[a0:a1] * CELL).tolist(), (y[a0:a1] * CELL).tolist()))
-                    out.append({'w': [round(width[q] * 10) for q in (a0, a1 - 1)], 'p': coded(simplify(line, .5))})
                 start = m
     # Roads keep their ground, except under their bridges.
     firm = paved.copy()
@@ -453,7 +458,14 @@ def streams(height, cover, roads, paved):
         j, i = np.ogrid[max(0, int((y - r) / CELL)):int((y + r) / CELL) + 2, max(0, int((x - r) / CELL)):int((x + r) / CELL) + 2]
         part = firm[j[0, 0]:j[-1, 0] + 1, i[0, 0]:i[0, -1] + 1]
         part[(np.hypot(i * CELL - x, j * CELL - y) < r)[:part.shape[0], :part.shape[1]]] = False
-    return out, rivers.beds(cuts, height, cover, firm), bridges
+    height, dark = rivers.beds(cuts, height, cover, firm)
+    out = []
+    for (x, y, _, half), hidden in zip(cuts, dark):
+        for part in np.split(np.arange(len(x)), np.flatnonzero(np.diff(hidden)) + 1):
+            if not hidden[part[0]] and len(part) > 1:
+                line = list(zip((x[part] * CELL).tolist(), (y[part] * CELL).tolist()))
+                out.append({'w': [round(half[q] * 20) for q in (part[0], part[-1])], 'p': coded(simplify(line, .5))})
+    return out, height, bridges
 
 
 # ---- buildings -----------------------------------------------------------------
