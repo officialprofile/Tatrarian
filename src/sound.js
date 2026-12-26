@@ -28,6 +28,7 @@ export function createSound() {
   function start() {
     ctx = new AudioContext();
     out = ctx.createGain();
+    out.gain.value = 0;
     // Water lets only the low tones through.
     muffle = ctx.createBiquadFilter();
     muffle.type = 'lowpass';
@@ -228,9 +229,11 @@ export function createSound() {
     get on() { return on; },
     // How loud, from 0 to 1.
     async set(volume) {
-      if (!ctx) start();
+      const first = !ctx;
+      if (first) start();
       on = volume > 0;
-      level(out.gain, volume * volume * 1.6, .1);
+      // The very first sound rises slowly out of the silence.
+      level(out.gain, volume * volume * 1.6, first ? 1.5 : .1);
       await ctx.resume();
     },
     // Some first keys do not count for the browser: try again until it plays. Returns whether it does.
@@ -248,8 +251,8 @@ export function createSound() {
       const cave = env.inside === 'cave', out = cave ? .04 : env.inside ? .3 : 1;
       if (env.inside) env = {...env, wind: Math.min(env.wind, 1.25) , speed: 0, above: 0, forest: true, fall: cave ? 9999 : env.fall * 2, stream: cave ? 9999 : env.stream * 2, rain: env.rain * out};
       level(muffle.frequency, env.under ? 480 : env.inside === 'house' ? 900 : 20000, .08);
-      const t = ctx.currentTime, high = clamp((env.height - 1300) / 900), storm = clamp(env.wind - 1.25);
-      // Gusts come and go; only in bad weather there are no lulls between them.
+      const t = ctx.currentTime + 24, high = clamp((env.height - 1300) / 900), storm = clamp(env.wind - 1.25);
+      // Gusts come and go; only in bad weather there are no lulls between them. The first seconds are a lull.
       const gust = clamp(.25 + .5 * Math.sin(t * .23) + .35 * Math.sin(t * .61 + 1) + .15 * Math.sin(t * 1.7 + 2) + (env.wind - 1) * .7);
       const blow = (high * (.2 + .8 * env.ridge) * clamp(env.wind - .3) * .32 + storm * .36) * (env.forest ? .4 : 1) * gust, flight = env.above > 3 ? clamp((env.speed - 14) / 60) * .2 : 0;
       level(layers.wind.gain, blow + flight, .9);

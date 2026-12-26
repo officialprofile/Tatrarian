@@ -440,7 +440,7 @@ async function start() {
     animals.update(dt, s.yaw, above, winter || weather.now.thunder > .5, s.mode === 'hiker' && !s.travel && !inside.here);
     petting.update(dt);
     life.update(dt, now / 1000, renderer.domElement.height, camera, s.mode === 'hiker' ? s.body : eye, s.diving);
-    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.here?.kind, above, speed: s.speed, sun: light.up, month, winter, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});
+    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.here?.kind, above, speed: s.travel ? 0 : s.speed, sun: light.up, month, winter, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});
     if (!s.travel && !inside.here) slides.update(dt, renderer.domElement.height);
     precipitation(now / 1000, s.under || inside.here ? {...weather.now, rain: 0, snow: 0} : weather.now, flakes);
     drifting(dt, s.under || inside.here ? 0 : weather.now.puffs, weather.now.wind, eye);

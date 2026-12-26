@@ -191,6 +191,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     state.mode = tr.mode;
     if (WALK[tr.mode]) { p.y = above(p.x, -p.z); distance = max(distance, 1.2); }
     v.set(0, 0, 0);
+    state.speed = 0;
     state.heading = state.yaw;
   }
 
