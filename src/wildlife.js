@@ -3,9 +3,9 @@ import * as T from 'three';
 import {quadruped, shaping, SPEC} from './quadruped.js';
 import {bird, shapingBird} from './bird.js';
 
-// group: how many live together; weight: how often they turn up; silent: how seldom they call then, from 0 to 1.
+// group: how many live together; weight: how often they turn up; calls: how often one is heard then, from 0 to 1. The others come silently.
 export const SPECIES = {
-  bear: {n: 'Niedźwiedź brunatny', latin: 'Ursus arctos', weight: 2.2, silent: .85, sleeps: true, group: [1, 1],
+  bear: {n: 'Niedźwiedź brunatny', latin: 'Ursus arctos', weight: 2.2, sleeps: true, group: [1, 1],
     at: e => (e.forest || e.scrub || e.grass && e.height > 1000) && e.height < 1900,
     d: 'Największy drapieżnik Tatr. Zimę przesypia w gawrze. Spotkany: nie podchodź, nie karm, wycofaj się spokojnie.'},
   lynx: {n: 'Ryś euroazjatycki', latin: 'Lynx lynx', weight: 1.6, group: [1, 2],
@@ -14,10 +14,10 @@ export const SPECIES = {
   deer: {n: 'Jeleń szlachetny', latin: 'Cervus elaphus', weight: 1.6, group: [1, 3],
     at: e => (e.forest || e.grass) && e.height < 1700,
     d: 'Jesienią, podczas rykowiska, ryk byków niesie się po dolinach. Poroże zrzuca co roku na przełomie zimy i wiosny.'},
-  chamois: {n: 'Kozica tatrzańska', latin: 'Rupicapra rupicapra tatrica', weight: 4, group: [3, 6],
+  chamois: {n: 'Kozica tatrzańska', latin: 'Rupicapra rupicapra tatrica', weight: 4, calls: .08, group: [3, 6],
     at: e => e.height > 1550 && !e.forest,
     d: 'Symbol Tatr i godło TPN. Osobny podgatunek, żyje stadami wśród turni i hal. Ostrzega innych ostrym świstem.'},
-  marmot: {n: 'Świstak tatrzański', latin: 'Marmota marmota latirostris', weight: 4, sleeps: true, group: [2, 5],
+  marmot: {n: 'Świstak tatrzański', latin: 'Marmota marmota latirostris', weight: 4, calls: .2, sleeps: true, group: [2, 5],
     at: e => e.height > 1450 && e.height < 2250 && !e.forest,
     d: 'Mieszka w norach na halach. Od października do kwietnia hibernuje. Głośnym gwizdem ostrzega kolonię.'},
   fox: {n: 'Lis rudy', latin: 'Vulpes vulpes', weight: 1, group: [1, 1],
@@ -29,9 +29,9 @@ export const SPECIES = {
   falcon: {n: 'Sokół wędrowny', latin: 'Falco peregrinus', weight: 1, soars: true, group: [1, 2],
     at: e => e.height > 1000,
     d: 'Wrócił w Tatry na początku XXI wieku i co roku gniazduje na skalnych półkach. Atakuje z góry, w locie nurkowym przekracza 300 km/h.'},
-  raven: {n: 'Kruk', latin: 'Corvus corax', weight: 1.6, soars: true, group: [1, 3], at: () => true,
+  raven: {n: 'Kruk', latin: 'Corvus corax', weight: 1.6, calls: .25, soars: true, group: [1, 3], at: () => true,
     d: 'Największy ptak wróblowy. Krąży nad graniami, odzywa się głębokim „krok, krok”.'},
-  nutcracker: {n: 'Orzechówka', latin: 'Nucifraga caryocatactes', weight: 2, hops: true, group: [1, 3],
+  nutcracker: {n: 'Orzechówka', latin: 'Nucifraga caryocatactes', weight: 2, calls: .15, hops: true, group: [1, 3],
     at: e => (e.forest || e.scrub) && e.height > 900,
     d: 'Zakopuje na zimę tysiące nasion limby i pamięta większość kryjówek. Z zapomnianych wyrastają nowe drzewa.'},
   accentor: {n: 'Płochacz halny', latin: 'Prunella collaris', weight: 2, hops: true, group: [2, 5],
@@ -96,7 +96,7 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
         add(kind, px, pn, herd);
         k--;
       }
-      if (Math.random() >= (s.silent || 0)) onAppear(kind, Math.sin(dir - yaw), d);
+      if (Math.random() < (s.calls || 0)) onAppear(kind, Math.sin(dir - yaw), d);
       return kind;
     }
   }

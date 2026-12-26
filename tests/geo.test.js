@@ -14,7 +14,8 @@ import {createGround} from '../src/ground.js';
 import {sharpen} from '../src/detail.js';
 import {SPEC, shaping} from '../src/quadruped.js';
 import {finish} from '../src/creature.js';
-import {CLIPS} from '../src/sound.js';
+import {CLIPS, heard} from '../src/sound.js';
+import {createNotice, whereabouts} from '../src/notice.js';
 
 test('height unpacking undoes the two-way differences', () => {
   // 2 x 3 grid in decimetres, packed as in pipeline/build.py.
@@ -163,6 +164,29 @@ test('every recorded voice is there and its author is named', () => {
     assert.ok(existsSync(new URL(`${kind}${k}.mp3`, at)), `${kind}${k}`);
     assert.ok(credits.includes(`${kind}${k}.mp3`), `author of ${kind}${k}`);
   }
+  assert.ok(existsSync(new URL('stream.mp3', at)) && credits.includes('stream.mp3'));
+});
+
+test('animals are heard where and when they call in the Tatras', () => {
+  const who = (month, height, forest, sun) => heard({month, height, forest, sun}).map(([kind]) => kind);
+  const all = new Set();
+  for (let m = 1; m <= 12; m++) for (const h of [900, 1200, 1500, 1800, 2200, 2500]) for (const wood of [true, false]) for (const sun of [-.5, -.1, .1, .6]) for (const kind of who(m, h, wood, sun)) all.add(kind);
+  for (const kind of all) assert.ok(CLIPS[kind], kind);
+  for (const kind of ['bear', 'lynx', 'fox', 'eagle', 'falcon']) assert.ok(!all.has(kind), kind);
+  assert.ok(who(9, 1000, false, -.2).includes('deer') && !who(6, 1000, false, -.2).includes('deer'));
+  assert.ok(who(2, 1000, true, -.5).includes('owl') && !who(6, 1900, false, .5).includes('chaffinch') && !who(12, 1900, false, .2).includes('marmot'));
+});
+
+test('the name of a place comes once, after a short stay, and again only after a journey', () => {
+  const places = [{n: 'Hala Gąsienicowa', k: 'clearing', x: 0, y: 0, d: 'x'}, {n: 'Jamina', k: 'clearing', x: 2000, y: 0}, {n: 'Staw', k: 'lake', x: 5000, y: 0, d: 'x'}], pond = {};
+  const where = whereabouts({places, valleys: [{n: 'Dolina Gąsienicowa', p: [[-900, 300], [900, 300]]}], lake: (x, n) => Math.hypot(x - 5000, n) < 100 ? pond : undefined});
+  assert.deepEqual([where(50, 50), where(600, 200), where(2000, 0), where(5110, 0), where(9000, 9000)], ['Hala Gąsienicowa', 'Dolina Gąsienicowa', null, 'Staw', null]);
+  const seen = [], notice = createNotice(where, name => seen.push(name));
+  let t = 0;
+  const stay = (x, seconds) => { for (const end = t + seconds; t < end; t += .35) notice(t, x, 0, 0); };
+  stay(0, .9); assert.equal(seen.length, 0);
+  stay(0, 400); assert.deepEqual(seen, ['Hala Gąsienicowa']);
+  stay(5000, 3); stay(0, 3); assert.deepEqual(seen, ['Hala Gąsienicowa', 'Staw', 'Hala Gąsienicowa']);
 });
 
 test('roads and lifts', {skip: !existsSync(new URL('lifts.json', data))}, () => {

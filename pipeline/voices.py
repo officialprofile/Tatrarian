@@ -1,32 +1,45 @@
-"""Animal voices: short clips cut from free recordings -> public/voices, with a list of their authors. Needs ffmpeg."""
+"""Voices of animals and of a stream, cut from free recordings -> public/voices, with a list of their authors. Needs ffmpeg."""
 import re, subprocess, time, urllib.request
 from pathlib import Path
 import numpy as np
 from scipy import signal
 from config import RAW
 
-OUT, RATE = Path(__file__).parent.parent / 'public/voices', 24000
-FREESOUND, INAT, COMMONS = 'https://freesound.org/s/%s/', 'https://static.inaturalist.org/sounds/%s', 'https://commons.wikimedia.org/wiki/Special:FilePath/%s'
-YLE = 'YleArkisto', 'CC BY 4.0'
+OUT, RATE, LOOP = Path(__file__).parent.parent / 'public/voices', 24000, 40
+FREESOUND, INAT, COMMONS, XENO = 'https://freesound.org/s/%s/', 'https://static.inaturalist.org/sounds/%s', 'https://commons.wikimedia.org/wiki/Special:FilePath/%s', 'https://xeno-canto.org/sounds/uploaded/%s'
+YLE, EA, BY = ('YleArkisto', 'CC BY 4.0'), ('E. A.', 'CC BY 4.0'), 'CC BY 4.0'
+# Recorded in the Tatras and the Carpathians where there was a choice, then in the Alps. Whole phrases with their own silences, not single calls.
 # kind: [(recording, page, author, licence, (lowest, highest tone in Hz), [(from, to) in seconds])]
 VOICES = {
+    'dunnock': [(INAT % '1483080.wav', None, 'Paweł Sadkowski', 'CC0', (2000, 11000), [(6.2, 17.9)]), (INAT % '1947927.m4a', None, *EA, (2000, 11000), [(.1, 7)])],
+    'ouzel': [(INAT % '1902897.wav', None, 'Marek Hrušovský', 'CC0', (1300, 9000), [(1.3, 17.5)]), (XENO % 'DUJTHVEJXX/LS110206TurdusTorquatus.mp3', 'https://xeno-canto.org/108357', 'Alexander Kurthy', 'CC BY-SA 4.0', (1300, 9000), [(77.7, 85.2)])],
+    'pipit': [(INAT % '1588085.m4a', None, 'Antoine MARNAT', BY, (2300, 11000), [(.25, 9.7)]), (INAT % '180432.mp3', 72644935, 'Stuart Fisher', BY, (3500, 11000), [(2.6, 13.2)])],
+    'redstart': [(INAT % '1816367.m4a', None, 'Lukas Zangl', BY, (2200, 9000), [(.9, 14.2)])],
+    'wren': [(INAT % '1896109.m4a', None, *EA, (2600, 11000), [(15, 30)]), (INAT % '1795165.m4a', None, *EA, (2600, 11000), [(7.4, 13.4)])],
+    'tit': [(INAT % '980706.m4a', None, 'Mirela', 'CC0', (2700, 11000), [(.3, 12.4)]), (INAT % '1340196.mp3', None, 'Igor Balashov', BY, (2500, 11000), [(11.4, 25.2)])],
+    'crested': [(INAT % '1255815.mpga', None, 'Marek Hrušovský', BY, (1800, 11000), [(.7, 11.8)])],
+    'goldcrest': [(INAT % '1889627.m4a', None, 'Lukas Zangl', BY, (5000, 11000), [(1.3, 13.2)]), (INAT % '1919850.wav', None, 'Jono', BY, (5000, 11000), [(.5, 9)])],
+    'robin': [(INAT % '1821601.m4a', None, *EA, (2000, 11000), [(1, 18)]), (INAT % '1811723.m4a', None, *EA, (2000, 11000), [(.6, 14.8)])],
+    'thrush': [(INAT % '1871617.m4a', None, *EA, (1500, 9000), [(0, 14.5)]), (INAT % '1822674.m4a', None, *EA, (1700, 11000), [(5.4, 20.6)])],
+    'chaffinch': [(INAT % '621703.m4a', 152022474, 'Vlasta Loya', 'CC0', (1500, 11000), [(12.5, 25.6)]), (INAT % '23322.wav', 13639116, None, 'CC0', (1700, 11000), [(1.3, 13.8)])],
+    'cuckoo': [(INAT % '1880353.wav', None, 'Gerhard Josip Majewski', 'CC0', (300, 1500), [(0, 6)]), (FREESOUND % 352125, None, *YLE, (280, 1300), [(3.6, 13.4)])],
+    'woodpecker': [(INAT % '897259.m4a', 199291898, *EA, (400, 9000), [(9.7, 11.8)])],
+    'nutcracker': [(INAT % '1425370.m4a', None, 'Lukas Zangl', BY, (900, 9000), [(41, 47.2)]), (INAT % '2147295.wav', 397433821, 's_schizik', BY, (1000, 9000), [(0, 5.85)])],
+    'raven': [(INAT % '1630682.m4a', 312715574, 'aga_l_', BY, (350, 5000), [(1.9, 9.2), (11.9, 23.9)])],
+    'owl': [(FREESOUND % 243806, None, *YLE, (400, 5000), [(.3, 7.6)]), (XENO % 'XCSVSMRFGI/XC1093349-b9e48e8a305e416ab02cfb8b1b573bf7.mp3', 'https://xeno-canto.org/1093349', 'Thibault Noirot', 'CC0', (500, 6000), [(2.5, 16.6)])],
+    'tengmalm': [(XENO % 'OJTMJQXRER/XC978609-ZOOM0007_1_1.wav', 'https://xeno-canto.org/978609', 'Lubomir Wójcicki', BY, (450, 2600), [(1.2, 20.4)])],
+    'pygmy': [(INAT % '271731.m4a', None, 'Tommy Andriollo', BY, (1000, 2300), [(.8, 20)])],
+    'marmot': [(INAT % '2069316.mp3', None, 'Johannes S.', BY, (1200, 9000), [(.3, 8.1)]), (INAT % '1568168.m4a', None, 'Yi CHEN', BY, (1600, 9000), [(3.4, 15.6)])],
+    'chamois': [(INAT % '25134.mp3', 15486090, 'Philipp Pavelka', BY, (900, 10000), [(1.1, 2.9)]), (INAT % '842341.mp3', 190197357, 'Luca Milan Neuhaus', BY, (900, 10000), [(3.85, 5)])],
+    'deer': [(INAT % '1718954.wav', None, 'Patrascu Lucian-Marius', 'CC0', (90, 5000), [(2.3, 14.4), (26.1, 34)]), (INAT % '1714554.wav', None, 'Patrascu Lucian-Marius', 'CC0', (90, 5000), [(23.8, 32.4)])],
+    # Heard only when asked for with two clicks.
     'bear': [(FREESOUND % 249443, None, *YLE, (45, 1900), [(256.2, 262.3), (293.5, 299.7)]), (FREESOUND % 249441, None, *YLE, (45, 4000), [(18.15, 20.75), (16.3, 18.15)])],
-    'deer': [(COMMONS % 'Hirsch_roehrt.ogg', 'https://commons.wikimedia.org/wiki/File:Hirsch_roehrt.ogg', 'Jugrü', 'CC BY-SA 3.0', (150, 6000), [(.9, 3.5), (3.75, 6.8)])],
     'fox': [(INAT % '2037695.wav', 374451863, 'Tommy Andriollo', 'CC BY 4.0', (500, 8000), [(.05, .95), (2.05, 2.95), (5.05, 5.95)]), (INAT % '1793764.mp3', 341566866, 'Andrejus Gaidamavičius', 'CC BY 4.0', (500, 8000), [(.3, 2.45)])],
     'lynx': [(INAT % '1810241.m4a', 343477386, 'Aurelijus Narbutas', 'CC BY 4.0', (400, 5000), [(.3, 1.95), (1.95, 4.75), (5, 6.8)])],
-    'marmot': [(FREESOUND % 740057, None, 'Sacha.Julien', 'CC0', (1000, 9000), [(7.6, 11.1), (28.4, 32.9), (50.5, 54.5)])],
-    'chamois': [(INAT % '25134.mp3', 15486090, 'Philipp Pavelka', 'CC BY 4.0', (900, 10000), [(1.1, 2.9)]), (INAT % '842341.mp3', 190197357, 'Luca Milan Neuhaus', 'CC BY 4.0', (900, 10000), [(3.85, 5)])],
-    'raven': [(COMMONS % 'Yellowstone_sound_library_-_Common_Raven_-_001.mp3', 'https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Common_Raven_-_001.mp3', 'NPS, David Restivo', 'domena publiczna', (300, 9000), [(3.8, 6.95), (6.55, 8.95)])],
     'eagle': [(COMMONS % 'Golden_eagle.ogg', 'https://commons.wikimedia.org/wiki/File:Golden_eagle.ogg', 'Bubulcus', 'CC BY 3.0', (1000, 9000), [(.15, 3.2), (1.7, 3.2)])],
-    'falcon': [(INAT % '837039.m4a', 188970662, None, 'CC0', (1100, 9000), [(6.2, 9.75), (.9, 3.45)])],
-    'nutcracker': [(INAT % '2147295.wav', 397433821, 's_schizik', 'CC BY 4.0', (1100, 9000), [(0, 1.85), (3.3, 5.85)]), (INAT % '297566.wav', 92661276, 'Yves Bas', 'CC BY 4.0', (1100, 9000), [(2.8, 4.4)])],
-    'owl': [(FREESOUND % 243806, None, *YLE, (400, 5000), [(.3, 7.2), (80.7, 87.7)])],
-    'cuckoo': [(FREESOUND % 352125, None, *YLE, (280, 1500), [(0, 5.55), (15.2, 20.9)])],
-    'chaffinch': [(INAT % '23322.wav', 13639116, None, 'CC0', (1700, 11000), [(1.7, 4.2), (10.7, 13.2)]), (INAT % '501078.m4a', 126596464, 'Andrew Skotnicki', 'CC BY 4.0', (1700, 11000), [(9.4, 12.3)])],
-    'tit': [(INAT % '2228257.mp3', 414556333, 'Andrejus Gaidamavičius', 'CC BY 4.0', (3100, 11000), [(.68, 3.15), (4.55, 6.5)])],
-    'woodpecker': [(INAT % '897259.m4a', 199291898, 'E. A.', 'CC BY 4.0', (500, 9000), [(10.1, 10.95)])],
-    'pipit': [(INAT % '180432.mp3', 72644935, 'Stuart Fisher', 'CC BY 4.0', (3500, 11000), [(6.5, 12.7), (2.5, 6.6)])]
+    'falcon': [(INAT % '837039.m4a', 188970662, None, 'CC0', (1100, 9000), [(6.2, 9.75), (.9, 3.45)])]
 }
+STREAM = FREESOUND % 841365, 'potok Bystra w Zakopanem, GirlWithSoundRecorder', 'CC0', 8       # from this second on
 
 def fetch(url):
     """The recording as a file in RAW; a page of Freesound leads to its mp3."""
@@ -42,28 +55,46 @@ def fetch(url):
 
 def clip(sound, start, end, band):
     part = sound[int(start * RATE):int(end * RATE)]
-    part = signal.sosfiltfilt(signal.butter(4, (band[0], min(band[1], RATE * .48)), 'bandpass', fs=RATE, output='sos'), part)
+    part = signal.sosfiltfilt(signal.butter(2, (band[0], min(band[1], RATE * .48)), 'bandpass', fs=RATE, output='sos'), part)
     # A soft beginning and end; the loudest tenth of a second is equally loud in every clip.
-    rise, fall = int(.03 * RATE), int(min(.35, (end - start) * .2) * RATE)
+    rise, fall = int(min(.3, (end - start) * .05) * RATE), int(min(1, (end - start) * .2) * RATE)
     part[:rise] *= np.linspace(0, 1, rise)
     part[-fall:] *= np.linspace(1, 0, fall) ** 2
     loud = np.sqrt(signal.fftconvolve(part ** 2, np.ones(RATE // 10) / (RATE // 10), 'valid').max())
     return part * min(.2 / loud, .95 / np.abs(part).max())
 
+def loop(sound, start):
+    """LOOP seconds that run on into themselves, with a tenth of a second more at both ends, where mp3 keeps its padding."""
+    n, over, edge = LOOP * RATE, 3 * RATE, RATE // 10
+    part = signal.sosfiltfilt(signal.butter(2, 60, 'highpass', fs=RATE, output='sos'), sound[int(start * RATE):int(start * RATE) + n + over])
+    k = np.linspace(0, np.pi / 2, over)
+    part[:over] = part[:over] * np.sin(k) + part[n:] * np.cos(k)
+    part = part[:n] * .1 / part[:n].std()
+    return np.concatenate([part[-edge:], part, part[:edge]])
+
+def read(url):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', fetch(url), '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'], capture_output=True).stdout
+    return np.frombuffer(raw, np.float32).astype(float)
+
+def write(name, sound):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-b:a', '48k', OUT / f'{name}.mp3'], input=sound.astype(np.float32).tobytes(), check=True)
+
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
-    credits = ['Głosy zwierząt to krótkie fragmenty tych nagrań, przefiltrowane i z wyrównaną głośnością.', 'Fragmenty nagrania na licencji CC BY-SA 3.0 są udostępnione na tej samej licencji.', '']
+    for old in OUT.glob('*.mp3'): old.unlink()
+    credits = ['Głosy zwierząt i szum potoku to fragmenty tych nagrań, przefiltrowane i z wyrównaną głośnością.', 'Fragmenty nagrań na licencji CC BY-SA są udostępnione na tej samej licencji.', '']
     for kind, recordings in VOICES.items():
         count = 0
         for url, page, author, licence, band, cuts in recordings:
-            raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', fetch(url), '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'], capture_output=True).stdout
-            sound = np.frombuffer(raw, np.float32).astype(float)
-            names = []
+            sound, names = read(url), []
             for start, end in cuts:
                 count += 1
                 names.append(f'{kind}{count}.mp3')
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-b:a', '48k', OUT / names[-1]], input=clip(sound, start, end, band).astype(np.float32).tobytes(), check=True)
-            where = page if isinstance(page, str) else f'https://www.inaturalist.org/observations/{page}' if page else url
+                write(f'{kind}{count}', clip(sound, start, end, band))
+            number = re.search(r'inaturalist.org/sounds/(\d+)', url)
+            where = page if isinstance(page, str) else f'https://www.inaturalist.org/observations/{page}' if page else f'https://www.inaturalist.org/sounds/{number[1]}' if number else url
             credits.append(f'{", ".join(names)}: {author or "autor anonimowy"}, {licence}, {where}')
         print(kind, count)
+    write('stream', loop(read(STREAM[0]), STREAM[3]))
+    credits.append(f'stream.mp3: {STREAM[1]}, {STREAM[2]}, {STREAM[0]}')
     (OUT / 'autorzy.txt').write_text('\n'.join(credits) + '\n')

@@ -43,6 +43,10 @@ button{cursor:pointer;border:0;background:none}
 #compass .north{fill:#d8453a;stroke:none}
 #compass .south{fill:var(--muted);stroke:none}
 #compass text{fill:var(--ink);font-size:17px;font-weight:600;text-anchor:middle}
+/* Where one has just come to: shown for a moment. */
+#here{position:fixed;z-index:2;top:22px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 540px);padding:8px 24px 9px;border-radius:999px;pointer-events:none;text-align:center;font-size:21px;font-weight:500;line-height:1.2;letter-spacing:-.03em;
+  background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift);opacity:0;transition:opacity 1.2s}
+#here.on{opacity:1;transition-duration:.6s}
 /* One narrow column: the search field, then what was found or the chosen place. */
 #finder{top:14px;right:14px;width:236px;max-height:calc(100vh - 190px);display:flex;flex-direction:column;border-radius:21px;overflow:hidden}
 #search{flex:none;width:100%;height:42px;padding:0 18px;border:0;background:none;outline-offset:-4px;border-radius:21px}
@@ -169,13 +173,14 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 
 /* Zen: only the mountains. */
 #zenEnd{top:14px;right:14px;opacity:0;transition:opacity .5s}
-.zen :is(#finder,#tools,#skyPanel,#mapBox,#compass,#labels){display:none}
+.zen :is(#finder,#tools,#skyPanel,#mapBox,#compass,#labels,#here){display:none}
 body:not(.zen) #zenEnd{display:none}
 .zen.awake #zenEnd,.zen #zenEnd:focus-visible{opacity:1}
 .zen:not(.awake) #scene{cursor:none}
 .zen #forward{opacity:.35}
 @media (max-height:780px){#finder{max-height:calc(100vh - 100px)}body:has(#card:not([hidden])) #mapBox:not(.big){display:none}}
 @media (max-width:1220px){#tools{left:auto;right:14px;transform:none;max-width:calc(100vw - 198px)}#nameMenu,#modes,#trailMenu{left:auto;right:14px;transform:none}#mapBox{bottom:76px}#mapBox.big{bottom:76px}}
+@media (max-width:900px){#here{top:72px;max-width:calc(100vw - 32px)}}
 @media (max-width:640px){
   #tools{left:8px;right:8px;max-width:none;bottom:14px;justify-content:center;flex-wrap:wrap;border-radius:24px}
   #tools{gap:2px}
@@ -190,6 +195,7 @@ body:not(.zen) #zenEnd{display:none}
   #mapBox,#mapBox.big{bottom:auto;top:14px;left:8px;right:auto}
   #map{width:108px}
   #compass{top:92px;left:8px}
+  #here{top:312px;font-size:18px}
   #mapBox.big #map{width:calc(100vw - 24px)}
   #finder{z-index:3;left:132px;right:8px;width:auto;max-height:calc(100vh - 100px)}
   body:has(#card:not([hidden])) #skyPanel{display:none}

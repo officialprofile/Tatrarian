@@ -1,11 +1,28 @@
-// Wind, forest, water, steps and a few voices are synthesised here; most animals are recordings.
+// Wind, water, steps and stones are synthesised here; the animals and the stream are recordings.
 
 // Clips in public/voices, <kind>1.mp3 and so on (cut by pipeline/voices.py): [how many, loudness].
-export const CLIPS = {bear: [4, 1], deer: [2, .9], fox: [4, .6], lynx: [3, .7], marmot: [3, .7], chamois: [2, .6], raven: [2, .55], eagle: [2, .4], falcon: [2, .4], nutcracker: [3, .4],
-  owl: [2, .6], cuckoo: [2, .5], chaffinch: [3, .4], tit: [2, .3], woodpecker: [1, .7], pipit: [2, .3]};
+export const CLIPS = {dunnock: [2, .16], ouzel: [2, .2], pipit: [2, .13], redstart: [1, .13], wren: [2, .16], tit: [2, .13], crested: [1, .2], goldcrest: [2, .09], robin: [2, .15], thrush: [2, .2],
+  chaffinch: [2, .16], cuckoo: [2, .3], woodpecker: [1, .22], nutcracker: [2, .16], raven: [2, .3], owl: [2, .3], tengmalm: [1, .25], pygmy: [1, .2], marmot: [2, .2], chamois: [2, .15], deer: [3, .5],
+  bear: [4, .3], fox: [4, .22], lynx: [3, .25], eagle: [2, .15], falcon: [2, .15]};
+const LOOP = 40;      // seconds of stream.mp3, which runs over by a tenth of a second at both ends
+
+// Who is heard without being seen: [months, ground in metres, in the forest (1), in the open (0) or both (2), sun (sine of its height), how often, how far away].
+// The animals that are silent in the Tatras nearly all year (bear, lynx, fox, eagle, falcon) are missing here on purpose.
+const NEAR = [30, 130], FAR = [120, 350];
+const HEARD = {
+  chaffinch: [[4, 7], [0, 1550], 1, [0, 1], 3, NEAR], tit: [[2, 10], [0, 1600], 1, [0, 1], 2, NEAR], goldcrest: [[3, 10], [0, 1550], 1, [0, 1], 2, NEAR], crested: [[1, 12], [800, 1600], 1, [.05, 1], 1, NEAR],
+  robin: [[3, 10], [0, 1550], 1, [-.12, .3], 4, NEAR], thrush: [[3, 7], [0, 1500], 1, [-.12, .3], 4, NEAR], wren: [[3, 8], [0, 1700], 1, [0, 1], 2, NEAR], woodpecker: [[2, 5], [0, 1500], 1, [.05, 1], 1, FAR],
+  cuckoo: [[5, 6], [0, 1300], 2, [-.05, 1], 1, FAR], nutcracker: [[7, 11], [900, 1800], 2, [.05, 1], 1, NEAR],
+  dunnock: [[4, 7], [1300, 1900], 0, [-.05, 1], 3, NEAR], ouzel: [[4, 7], [1250, 1900], 2, [-.12, .5], 2, NEAR], redstart: [[4, 9], [1300, 2300], 0, [-.12, .6], 1, NEAR], pipit: [[4, 8], [1650, 2400], 0, [0, 1], 3, NEAR],
+  marmot: [[5, 9], [1600, 2300], 0, [.1, 1], 1, FAR], raven: [[1, 12], [0, 2700], 2, [.02, 1], 1, FAR],
+  owl: [[9, 4], [0, 1200], 1, [-1, -.1], 2, FAR], tengmalm: [[2, 5], [900, 1550], 1, [-1, -.1], 2, FAR], pygmy: [[9, 4], [800, 1550], 1, [-.25, .02], 1, NEAR],
+  deer: [[9, 10], [0, 1550], 2, [-1, .15], 4, [300, 800]]
+};
+export const heard = ({month, height, forest, sun}) => Object.entries(HEARD).filter(([, [[from, to], [low, high], cover, [dark, light]]]) =>
+  (from <= to ? month >= from && month <= to : month >= from || month <= to) && height >= low && height <= high && (cover === 2 || cover === Number(forest)) && sun >= dark && sun <= light);
 
 export function createSound() {
-  let ctx, out, muffle, echoBus, noise, layers, timer = 0, on = false;
+  let ctx, out, muffle, echoBus, animals, noise, layers, timer = 25, on = false;
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = v => Math.max(0, Math.min(1, v));
 
   function start() {
@@ -16,19 +33,22 @@ export function createSound() {
     muffle.type = 'lowpass';
     muffle.frequency.value = 20000;
     out.connect(muffle).connect(ctx.destination);
-    // Rocky cirques answer back.
+    // Forest and rocky cirques answer back: a soft tail, and a few blurred returns from the walls.
     echoBus = ctx.createGain();
     echoBus.gain.value = 0;
-    const delay = ctx.createDelay(2), feedback = ctx.createGain(), dull = ctx.createBiquadFilter();
-    delay.delayTime.value = .43;
-    feedback.gain.value = .35;
-    dull.type = 'lowpass';
-    dull.frequency.value = 2500;
-    echoBus.connect(delay);
-    delay.connect(dull);
-    dull.connect(out);
-    dull.connect(feedback);
-    feedback.connect(delay);
+    const room = ctx.createConvolver(), {sampleRate: rate} = ctx, tail = ctx.createBuffer(2, rate * 3, rate);
+    for (const side of [0, 1]) {
+      const data = tail.getChannelData(side), walls = Array.from({length: 5}, () => [rnd(.25, 1.6), rnd(.03, .08)]);
+      for (let i = 0, soft = 0; i < data.length; i++) {
+        const t = i / rate;
+        soft += (Math.random() * 2 - 1 - soft) * (.12 + .5 * Math.exp(-t * 2.5));      // the high tones die first
+        data[i] = soft * Math.min(1, t / .02) * (Math.exp(-t * 4) + walls.reduce((sum, [at, wide]) => sum + .5 * Math.exp(-at * 1.6 - ((t - at) / wide) ** 2), 0));
+      }
+    }
+    room.buffer = tail;
+    echoBus.connect(room).connect(out);
+    animals = ctx.createGain();
+    animals.connect(out);
     noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const data = noise.getChannelData(0);
     let brown = 0;
@@ -36,20 +56,20 @@ export function createSound() {
       brown = (brown + (Math.random() * 2 - 1) * .08) * .985;
       data[i] = brown + (Math.random() * 2 - 1) * .12;
     }
-    const layer = (type, frequency, q) => {
+    const layer = (type, frequency, q, file) => {
       const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
-      src.buffer = noise;
       src.loop = true;
       filter.type = type;
       filter.frequency.value = frequency;
       filter.Q.value = q;
       gain.gain.value = 0;
       src.connect(filter).connect(gain).connect(out);
-      src.start(0, Math.random() * 3);
+      if (file) load(file).then(water => { src.buffer = water; src.loopStart = .1; src.loopEnd = .1 + LOOP; src.start(0, rnd(0, LOOP)); }, () => {});
+      else { src.buffer = noise; src.start(0, rnd(0, 3)); }
       return {filter, gain: gain.gain};
     };
     layers = {wind: layer('lowpass', 450, .7), whistle: layer('bandpass', 900, 14), leaves: layer('highpass', 3200, .5),
-      stream: layer('bandpass', 620, .7), fall: layer('lowpass', 900, .4), rain: layer('bandpass', 2200, .4), fire: layer('lowpass', 420, .5), lap: layer('bandpass', 420, .5)};
+      stream: layer('highpass', 90, .5, 'stream'), valley: layer('lowpass', 520, .4, 'stream'), fall: layer('lowpass', 900, .4), rain: layer('bandpass', 2200, .4), fire: layer('lowpass', 420, .5), lap: layer('bandpass', 420, .5)};
   }
 
   const level = (param, value, time = .6) => param.setTargetAtTime(value, ctx.currentTime, time);
@@ -100,32 +120,26 @@ export function createSound() {
     src.start(t, rnd(0, 3), dur + .05);
   }
 
-  // A recording; far: metres to the animal, whose voice grows quiet and dull on the way.
-  const loaded = {};
-  async function play(kind, pan, far) {
-    const [count, gain] = CLIPS[kind], file = `voices/${kind}${1 + Math.floor(Math.random() * count)}.mp3`;
-    loaded[file] ??= fetch(file).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data));
+  const loaded = {}, load = file => loaded[file] ??= fetch(`voices/${file}.mp3`).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data));
+  // A recording; far: metres to the animal. With the distance its voice grows quiet and dull, and more of it comes back from the slopes.
+  async function voice(kind, pan = 0, far = 10) {
+    if (!CLIPS[kind]) return 0;
+    const [count, gain] = CLIPS[kind], file = kind + (1 + Math.floor(Math.random() * count));
     let buffer;
-    try { buffer = await loaded[file]; } catch { delete loaded[file]; return; }
-    const src = ctx.createBufferSource(), air = ctx.createBiquadFilter(), amp = ctx.createGain(), side = ctx.createStereoPanner();
+    try { buffer = await load(file); } catch { delete loaded[file]; return 0; }
+    const src = ctx.createBufferSource(), air = ctx.createBiquadFilter(), amp = ctx.createGain(), side = ctx.createStereoPanner(), back = ctx.createGain();
     src.buffer = buffer;
-    src.playbackRate.value = rnd(.95, 1.05);
+    src.playbackRate.value = rnd(.985, 1.015);
     air.type = 'lowpass';
-    air.frequency.value = 16000 / (1 + far / 60);
-    amp.gain.value = gain * rnd(.8, 1.1) / (1 + far / 40);
+    air.frequency.value = 14000 / (1 + far / 110);
+    amp.gain.value = gain * rnd(.7, 1.1) / (1 + far / 12);
     side.pan.value = pan;
-    src.connect(air).connect(amp).connect(side).connect(out);
-    side.connect(echoBus);
+    back.gain.value = .5 + far / 60;
+    src.connect(air).connect(amp).connect(side).connect(animals);
+    side.connect(back).connect(echoBus);
     src.start();
+    return buffer.duration;
   }
-
-  const voices = {
-    accentor(pan) { for (let i = 0; i < 14; i++) tone({at: i * .11, f: rnd(2600, 5600), to: rnd(2600, 5600), dur: rnd(.05, .11), gain: .035, pan}); },
-    wallcreeper(pan) { [2900, 3400, 3900, 5200].forEach((f, i) => tone({at: i * .22, f, to: f * 1.12, dur: .2 + i * .06, gain: .03, pan})); },
-    rockfall(pan) { let at = 0; for (let i = 0; i < 14; i++) { at += rnd(.04, .22); click({at, f: rnd(350, 1900), q: 2, dur: rnd(.05, .16), gain: .5 * Math.random() * (1 - i / 16), pan}); } }
-  };
-
-  const voice = (name, pan = 0, far = 10) => CLIPS[name] ? play(name, pan, far) : voices[name](pan);
 
   // One step: heel and toe, different on every ground.
   //          [centre of the noise in Hz, sharpness, length, loudness, crumbs]
@@ -204,12 +218,10 @@ export function createSound() {
     }
   }
 
-  function choose(env) {
-    const night = env.sun < -.02, winter = env.winter, h = env.height;
-    if (night) return env.forest ? ['owl'] : ['rockfall'];
-    if (env.forest) return winter ? ['tit', 'raven', 'woodpecker'] : ['chaffinch', 'tit', 'chaffinch', 'cuckoo', 'woodpecker'];
-    if (h > 1800) return winter ? ['raven', 'rockfall'] : ['accentor', 'pipit', 'raven', 'rockfall', 'eagle', 'marmot', 'accentor'];
-    return winter ? ['raven', 'tit'] : ['pipit', 'tit', 'raven', 'chaffinch'];
+  // Seconds of silence between two voices: long and uneven, shortest at dawn and dusk in spring.
+  function pause({sun, month, height}) {
+    const spring = month > 3 && month < 8, mean = (sun < -.12 ? 220 : spring && sun < .25 ? 50 : spring ? 85 : month > 10 || month < 3 ? 190 : 130) * (height > 1750 ? 1.5 : 1);
+    return 18 + Math.min(4, -Math.log(1 - Math.random())) * mean;
   }
 
   return {
@@ -249,20 +261,24 @@ export function createSound() {
       // Running water is heard close by, a waterfall from further away.
       const near = (d, reach) => clamp(1 - Math.hypot(d, env.above) / reach) ** 2;
       level(layers.stream.gain, near(env.stream, 45) * (env.winter ? .03 : .13) * (.85 + .15 * Math.sin(t * 2.3) * Math.sin(t * .9)));
+      // Far below in the valley water is heard from everywhere, faintly.
+      level(layers.valley.gain, (cave ? 0 : clamp(1 - Math.hypot(env.stream, env.above) / 1500)) * (env.winter ? .3 : 1) * .02 * (.8 + .2 * Math.sin(t * .31)), 1.5);
       level(layers.fall.gain, near(env.fall, 260) * (env.winter ? .06 : .3));
       level(layers.lap.gain, env.swim && !env.under ? .06 + .03 * Math.sin(t * 1.7) + .02 * Math.sin(t * 2.9 + 1) : 0, .4);
       // The fire hums and its wood cracks.
       level(layers.fire.gain, env.fire * (.14 + .04 * Math.sin(t * 5.3) * Math.sin(t * 2.1)), .2);
       if (env.fire > .02 && Math.random() < dt * 6) for (let i = 0, k = Math.random() < .25 ? 5 : 1; i < k; i++) click({at: i * rnd(.01, .05), f: rnd(1300, 5200), q: 1.6, dur: rnd(.008, .03), gain: env.fire * rnd(.15, .8), pan: rnd(-.25, .25), dry: true});
-      level(echoBus.gain, cave ? .9 : env.forest ? .05 : .15 + .55 * high, 1);
+      level(echoBus.gain, cave ? .9 : env.forest ? .25 : .2 + .5 * high, 1);
+      level(animals.gain, cave || env.under ? 0 : env.inside ? .3 : 1);
       if (cave && Math.random() < dt * .55) { const f = rnd(700, 1900), loud = rnd(.015, .07); for (let i = 0, k = Math.random() < .3 ? 2 : 1; i < k; i++) tone({at: i * rnd(.12, .3), f, to: f * rnd(1.25, 1.7), dur: rnd(.03, .07), gain: loud / (1 + i), pan: rnd(-.8, .8), echo: 1}); }
       if ((timer -= dt) < 0) {
-        // Birds sing most at dawn and dusk, little in winter, and keep quiet in bad weather.
-        const dusk = Math.abs(env.sun) < .25 && !env.winter;
-        timer = env.sun < -.02 && !dusk ? rnd(35, 90) : env.winter ? rnd(25, 70) : dusk ? rnd(5, 15) : rnd(11, 32);
+        timer = pause(env);
+        // They keep quiet in bad weather.
         if (env.above < 80 && !env.under && !env.inside && !env.rain && env.wind < 1.8) {
-          const list = choose(env);
-          voice(list[Math.floor(Math.random() * list.length)], rnd(-.8, .8), rnd(10, 90));
+          const list = heard(env);
+          let r = Math.random() * list.reduce((sum, [, rule]) => sum + rule[4], 0);
+          const chosen = list.find(([, rule]) => (r -= rule[4]) <= 0);
+          if (chosen) voice(chosen[0], rnd(-.8, .8), rnd(...chosen[1][5])).then(long => { timer += long; });
         }
       }
     },
