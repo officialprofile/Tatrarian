@@ -13,6 +13,7 @@ $PY build.py
 $PY leaves.py
 $PY lakes.py
 $PY caves.py
+$PY stars.py
 $PY detail.py
 $PY fetch_wiki.py
 $PY atlas.py

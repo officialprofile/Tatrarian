@@ -3,6 +3,7 @@ import * as T from 'three';
 import {LIGHT, AIR, PROJECT} from './shading.js';
 import {Solid, solidMaterial} from './solid.js';
 import {INSIDE} from './caves.js';
+import {luggage} from './hiker.js';
 
 const {sin, cos, PI, hypot, max, min, abs} = Math, TAU = PI * 2;
 const BARK = [.085, .058, .038], CUT = [.34, .23, .12], ASH = [.12, .115, .11], STONE = [.2, .195, .185], CLOTH = [.62, .2, .025], PANEL = [.3, .1, .02], DOOR = [.16, .12, .07], POLE = [.25, .26, .27];
@@ -81,7 +82,7 @@ function fireplace() {
 
 // Two sloping walls that meet at a ridge between two poles, closed by a triangle at each end.
 function tentShape() {
-  const LONG = 1.2, WIDE = .92, TALL = 1.18, M = 8, position = [], tint = [], index = [], s = new Solid();
+  const LONG = 1.2, WIDE = .92, TALL = 1.18, M = 8, position = [], tint = [], index = [], s = new Solid(), sides = new Solid();
   // rows of points from the ground to the ridge
   const sheet = (columns, at, colour, turned) => {
     const first = position.length / 3, N = columns.length;
@@ -93,7 +94,7 @@ function tentShape() {
     }
     for (let r = 1; r <= M; r++) for (let k = 1; k < N; k++) {
       const q = first + r * N + k, face = [q - N - 1, q - N, q, q - N - 1, q, q - 1];
-      index.push(...(turned ? face.reverse() : face));
+      index.push(...(turned ? face : face.reverse()));
     }
   };
   // The cloth hangs a little between the poles and the pegs.
@@ -107,8 +108,9 @@ function tentShape() {
     // Guy lines and pegs: one from each end of the ridge, two along each wall.
     const lines = [[[0, TALL, e * LONG], [0, .02, e * (LONG + 1.05)]], ...[-.55, .55].map(u => [[e * WIDE * .5, TALL * .48, u * LONG], [e * (WIDE + .5), .02, u * LONG * 1.25]])];
     for (const [from, to] of lines) {
-      s.beam(from, to, .012, .012, [.6, .58, .5]);
-      s.beam([to[0], .06, to[2]], [to[0] * 1.03, -.12, to[2] * 1.03], .02, .02, POLE);
+      const o = from[0] ? sides : s;
+      o.beam(from, to, .012, .012, [.6, .58, .5]);
+      o.beam([to[0], .06, to[2]], [to[0] * 1.03, -.12, to[2] * 1.03], .02, .02, POLE);
     }
   }
   s.beam([0, TALL + .005, -LONG], [0, TALL + .005, LONG], .02, .012, PANEL);
@@ -117,7 +119,32 @@ function tentShape() {
   g.setAttribute('tint', new T.Float32BufferAttribute(tint, 4));
   g.setIndex(index);
   g.computeVertexNormals();
-  return [g, s.done()];
+  return [g, s.done(), sides.done()];
+}
+
+// What shows when one looks into the tent: a groundsheet, the mat that was rolled up under the rucksack, a lantern under the ridge.
+const BED = -.27;       // where the mat lies across the tent
+function bedding() {
+  const s = new Solid(), box = (x, z, wide, long, low, high, tint) => s.beam([x, (low + high) / 2, z - long / 2], [x, (low + high) / 2, z + long / 2], wide, high - low, tint);
+  box(0, 0, 1.78, 2.36, 0, .07, [.055, .07, .075]);
+  for (let k = 0; k < 46; k++) box(BED, (k - 22.5) * .04, .56, .04, .07, k % 2 ? .09 : .085, k % 2 ? [.47, .265, .043] : [.42, .235, .037]);
+  s.beam([0, 1.13, 0], [0, 1.02, 0], .008, .008, POLE);
+  s.beam([0, 1.02, 0], [0, .995, 0], .075, .075, POLE);
+  s.beam([0, .995, 0], [0, .91, 0], .06, .06, [.75, .62, .4], .9);
+  s.beam([0, .91, 0], [0, .895, 0], .075, .075, POLE);
+  return s.done();
+}
+// The rucksack lies beside the mat, the boots stand by the door.
+function belongings() {
+  const [pack, boots] = luggage(), turn = new T.Matrix4();
+  pack.applyMatrix4(turn.makeRotationX(PI / 2).multiply(new T.Matrix4().makeRotationZ(.12)).setPosition(.34, -.06, -1.72));
+  boots.applyMatrix4(turn.makeRotationY(PI + .15).setPosition(.5, .07, .9));
+  for (const g of [pack, boots]) {
+    const {tint, position} = g.attributes;
+    for (const name of ['fur', 'skinIndex', 'skinWeight']) g.deleteAttribute(name);
+    g.setAttribute('tint', new T.Float32BufferAttribute(Float32Array.from({length: position.count * 4}, (_, i) => i % 4 < 3 ? tint.array[(i >> 2) * 3 + i % 4] : 0), 4));
+  }
+  return [pack, boots];
 }
 
 // open(x, n): metres to the nearest stream or path.
@@ -141,9 +168,10 @@ function skewer() {
 }
 
 export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, open) {
-  const {fire, lamp, beam, camp} = uniforms, up = new T.Vector3(0, 1, 0), pixels = {value: 900}, at = {value: new T.Vector3()}, heat = {value: 0};
-  const shifts = {fire: {value: new T.Vector3()}, tent: {value: new T.Vector3()}}, places = {fire: null, tent: null}, objects = {fire: [], tent: []};
-  let torch = false, head = null, burning = 0, bright = 0, roast = null, done = 0, held = 0;
+  const {fire, lamp, beam, camp, sunColor, within} = uniforms, up = new T.Vector3(0, 1, 0), pixels = {value: 900}, at = {value: new T.Vector3()}, heat = {value: 0};
+  const shifts = {fire: {value: new T.Vector3()}, tent: {value: new T.Vector3()}}, places = {fire: null, tent: null}, objects = {fire: [], tent: []}, bed = [];
+  const lean = new T.Quaternion(), dim = {value: new T.Color()};      // of the tent; the sun through its cloth
+  let cloth = null, ropes = null, torch = false, head = null, burning = 0, bright = 0, roast = null, done = 0, held = 0;
 
   function hold(kind, mesh, order) {
     mesh.frustumCulled = false;
@@ -163,12 +191,23 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
       hold('fire', new T.Points(points(46), new T.ShaderMaterial({uniforms: own, vertexShader: sparkVertex, fragmentShader: sparkFragment, ...glowing})), 8);
     },
     tent() {
-      const [cloth, frame] = tentShape(), material = solidMaterial(uniforms, shifts.tent);
-      material.side = T.DoubleSide;
-      hold('tent', new T.Mesh(cloth, material));
+      const [shape, frame, sides] = tentShape();
+      cloth = new T.Mesh(shape, solidMaterial({...uniforms, indoors: within}, shifts.tent));
+      cloth.material.side = T.DoubleSide;
+      hold('tent', cloth);
       hold('tent', new T.Mesh(frame, solidMaterial(uniforms, shifts.tent)));
+      ropes = new T.Mesh(sides, solidMaterial(uniforms, shifts.tent));
+      hold('tent', ropes);
     }
   };
+  // Bake the slope and the turn into the shape: the shader only moves it.
+  function bake(kind, q) {
+    for (const m of objects[kind]) if (m.isMesh && m.geometry.attributes.tint) {
+      const g = m.geometry, first = g.userData.first ??= [g.attributes.position.clone(), g.attributes.normal.clone()], turn = new T.Matrix4().makeRotationFromQuaternion(q);
+      g.setAttribute('position', first[0].clone().applyMatrix4(turn));
+      g.setAttribute('normal', first[1].clone().applyMatrix4(turn));
+    }
+  }
   function band() {
     const s = new Solid(), g = [];
     s.beam([-.024, 0, 0], [.024, 0, 0], .03, .034, [.06, .065, .07]);
@@ -233,14 +272,23 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
       if (!objects[kind].length) make[kind]();
       places[kind] = p;
       const turn = kind === 'tent' ? Math.atan2(body.x - p.x, body.z + p.n) + .5 : 0, e = ROOM[kind] * .7;
-      const lean = new T.Vector3(terrain.height(p.x - e, p.n) - terrain.height(p.x + e, p.n), 2 * e, terrain.height(p.x, p.n + e) - terrain.height(p.x, p.n - e)).normalize();
-      for (const m of objects[kind]) if (m.isMesh && m.geometry.attributes.tint) {
-        // Bake the slope and the turn into the shape: the shader only moves it.
-        const g = m.geometry, first = g.userData.first ??= [g.attributes.position.clone(), g.attributes.normal.clone()], q = new T.Quaternion().setFromUnitVectors(up, lean).multiply(new T.Quaternion().setFromAxisAngle(up, turn));
-        g.setAttribute('position', first[0].clone().applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)));
-        g.setAttribute('normal', first[1].clone().applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)));
-      }
+      const tilt = new T.Vector3(terrain.height(p.x - e, p.n) - terrain.height(p.x + e, p.n), 2 * e, terrain.height(p.x, p.n + e) - terrain.height(p.x, p.n - e)).normalize();
+      const q = new T.Quaternion().setFromUnitVectors(up, tilt).multiply(new T.Quaternion().setFromAxisAngle(up, turn));
+      if (kind === 'tent') { lean.copy(q); p.turn = turn; }
+      bake(kind, q);
       return true;
+    },
+    // Close enough to creep into the tent: how far it is, or null.
+    entrance(x, n) { const p = places.tent, d = p ? hypot(x - p.x, n - p.n) : 9; return d < 3 ? d : null; },
+    // How one lies in the tent, from where to look at it, and where one stands after getting up.
+    lie() {
+      if (!bed.length) {
+        const own = {...uniforms, indoors: within, sunColor: dim, snowLine: {value: 1e5}};
+        for (const g of [bedding(), ...belongings()]) { const m = new T.Mesh(g, solidMaterial(own, shifts.tent)); hold('tent', m); bed.push(m); }
+        bake('tent', lean);
+      }
+      const p = places.tent, at = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(lean).add(new T.Vector3(p.x, p.y + .01, -p.n)), out = at(.5, 0, 2);
+      return {feet: at(BED, .225, .9), middle: at(BED, .05, 0), turn: lean.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -PI / 2)), yaw: PI - p.turn - 2.1, out: [out.x, -out.z, PI - p.turn]};
     },
     // Keep whoever walks out of the fire and the tent.
     push(p, gap) {
@@ -261,9 +309,16 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
       for (const [i, kind] of ['fire', 'tent'].entries()) {
         const p = places[kind], away = p ? hypot(p.x - e.x, p.n + e.z) : Infinity;
         if (away > 1500) places[kind] = null;
-        for (const m of objects[kind]) m.visible = Boolean(places[kind]);
+        for (const m of objects[kind]) m.visible = Boolean(places[kind]) && (Boolean(state.asleep) || !bed.includes(m));
         camp.value[i].set(p?.x || 0, 0, -(p?.n || 0), p ? ROOM[kind] : 0);
         if (p) shifts[kind].value.set(p.x - e.x, p.y + .01 - e.y, -p.n - e.z);
+      }
+      // Close to a sleeper one looks through the near side of the tent.
+      if (cloth) {
+        const side = state.asleep && e.distanceTo(state.body) < 14 ? T.BackSide : T.DoubleSide;
+        if (cloth.material.side !== side) { cloth.material.side = side; cloth.material.needsUpdate = true; }
+        ropes.visible &&= side !== T.BackSide;
+        dim.value.copy(sunColor.value).multiplyScalar(.35);
       }
       const p = places.fire;
       burning = p ? min(1, burning + dt * .45) : 0;

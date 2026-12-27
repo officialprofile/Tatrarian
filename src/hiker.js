@@ -41,6 +41,17 @@ const PARTS = [
 ];
 const COLOURS = {trousers: '#3d4247', jacket: '#b23a25', collar: '#7d2618', skin: '#c98f6b', pack: '#2f6157', lid: '#234a43', pocket: '#28554c',
   mat: '#c79a3a', strap: '#1c2224', sock: '#9b9488', boot: '#5a3c25', sole: '#191512'};
+// For the night the rucksack and the boots come off.
+const PACK = ['pack', 'lid', 'pocket'], BOOTS = ['boot', 'sole'], of = tags => PARTS.filter(p => tags.includes(p.tag));
+const BARE = PARTS.filter(p => ![...PACK, ...BOOTS, 'strap', 'mat'].includes(p.tag)).concat(of(['boot']).map(p => ({...p, tag: 'sock', r: p.r.map(r => r - .008)})));
+const model = parts => sculpt({bones: BONES, parts, cell: .0125, blend: .015, paint(p, n, tag) {
+  if (tag === 'jacket' && parts !== BARE && p[1] > 1.36 && abs(n[1]) > .1) return ['#8f2c1b', 0];
+  if (tag === 'jacket' && abs(p[0]) < .009 && p[2] > .05) return ['#26120d', 0];
+  if (tag === 'pack' && abs(abs(p[0]) - .06) < .009) return ['#16302b', 0];
+  return [COLOURS[tag], 0];
+}});
+// The things that lie in the tent: [rucksack, boots].
+export const luggage = () => [of(PACK), of(BOOTS)].map(parts => model(parts).geometry);
 
 // Breaststroke of the left side, [moment of the stroke, across, up the body, towards the belly, and the same for the direction of the elbow or knee].
 // Hands are measured from the shoulder, ankles from the hip; feet: [moment, toes down, toes out].
@@ -84,14 +95,9 @@ const SHIFT = .34;     // seconds for a small step of someone who stands
 const KNEES = 13;      // how stiff the knees are: the height of the hips follows the ground like a damped spring
 
 const BACK = .44;      // how far behind the feet one sits
-let shape;
+let shape, bare;
 export function hiker(uniforms) {
-  shape ??= sculpt({bones: BONES, parts: PARTS, cell: .0125, blend: .015, paint(p, n, tag) {
-    if (tag === 'jacket' && p[1] > 1.36 && abs(n[1]) > .1) return ['#8f2c1b', 0];
-    if (tag === 'jacket' && abs(p[0]) < .009 && p[2] > .05) return ['#26120d', 0];
-    if (tag === 'pack' && abs(abs(p[0]) - .06) < .009) return ['#16302b', 0];
-    return [COLOURS[tag], 0];
-  }});
+  shape ??= model(PARTS);
   const it = embody(shape, uniforms, {cloth: 1}), {joints: J, root} = it;
   const face = head(uniforms);
   face.root.position.set(...J.head.rest.map(v => -v));
@@ -110,10 +116,48 @@ export function hiker(uniforms) {
   const v = new T.Vector3(), elbow = new T.Vector3(), wrap = q => atan2(sin(q), cos(q));
   const last = new T.Vector3(1e9, 0, 0), velocity = new T.Vector3(), to = new T.Vector3(), tip = new T.Quaternion(), UP = new T.Vector3(0, 1, 0);
   let seat = 0, phase = 0, clock = 0, pace = 0, swimming = 0, flying = 0, pitch = 0, look = 0, still = 0, stroke = 0;
-  let walking = false, faced = 0, spin = 0, thrust = 0, ride = 0, rising = 0, base = 0, sag = 0;      // ride: height of the ground under the hips, in the scene
+  let asleep = false, walking = false, faced = 0, spin = 0, thrust = 0, ride = 0, rising = 0, base = 0, sag = 0;      // ride: height of the ground under the hips, in the scene
+
+  function undress(on) {
+    if (on) bare ??= model(BARE);
+    root.traverse(o => { if (o.geometry === (on ? shape : bare).geometry) o.geometry = (on ? bare : shape).geometry; });
+    asleep = on;
+  }
+  // Turn a hand so that its palm looks along `palm` and its fingers along `ahead`, seen from the body.
+  function palmOn(i, palm, ahead) {
+    const k = 'LR'[i], {x, y, z} = axis;
+    y.set(...ahead).normalize();
+    x.set(...palm).addScaledVector(y, -y.dot(z.set(...palm))).normalize().multiplyScalar(i ? 1 : -1);
+    y.negate();
+    flat.setFromRotationMatrix(basis.makeBasis(x, y, z.crossVectors(x, y)));
+    J['fore' + k].updateWorldMatrix(true, false);
+    J['hand' + k].quaternion.copy(J['fore' + k].getWorldQuaternion(Q).invert()).multiply(root.quaternion).multiply(flat).multiply(tip.copy(fists[i].root.quaternion).invert());
+  }
+  // On the back, a hand on the belly and one knee aside; the chest rises slowly.
+  function sleep(dt) {
+    if (!asleep) undress(true);
+    clock += dt;
+    const breath = sin(clock * 1.35), h = J.hips;
+    h.position.set(...h.rest);
+    h.rotation.set(0, 0, 0);
+    J.spine.rotation.set(-.01 - breath * .008, 0, .02);
+    J.chest.rotation.set(-.01 - breath * .014, 0, .02);
+    J.neck.rotation.set(-.05, .12, -.03);
+    J.head.rotation.set(-.02 + breath * .006, .3, -.05);
+    face.update(dt, true);
+    reach[0](.17, -.47, -.05, 1, 0, -.4, 1);
+    reach[1](.16, -.31, .185 + breath * .006, -1, -.2, -.55, 1);
+    palmOn(0, [0, 0, -1], [.25, -1, 0]);
+    palmOn(1, [.1, 0, -1], [1, .2, -.12]);
+    kick[0](.07, -.81, -.03, .5, 0, 1, 1);
+    kick[1](.03, -.66, -.035, -1, .1, .25, 1);
+    J.footL.rotation.set(.45, .45, 0);
+    J.footR.rotation.set(.5, -.3, 0);
+  }
 
   // loose: the feet slide with the body.
   function update(dt, {speed = 0, turn = 0, air = false, swim = false, loose = false, sit = false, hold, stoop = 0, height, onStep, onStroke}) {
+    if (asleep) { undress(false); last.x = 1e9; swimming = pace = seat = 0; }
     it.seat = seat = clamp(seat + (sit ? dt : -dt) / (swim ? .3 : .95), 0, 1);
     const down = smooth(seat, 0, 1);
     clock += dt;
@@ -324,5 +368,5 @@ export function hiker(uniforms) {
     reach[i](v.x, v.y, v.z, s * .9, -.6, -.5, late);
     J['hand' + k].rotation.x = lerp(J['hand' + k].rotation.x, .55, late);
   }
-  return Object.assign(it, {update, shade: (...a) => limbs.forEach(l => l.shade(...a)), submerge: level => limbs.forEach(l => l.submerge(level))});
+  return Object.assign(it, {update, sleep, shade: (...a) => limbs.forEach(l => l.shade(...a)), submerge: level => limbs.forEach(l => l.submerge(level))});
 }

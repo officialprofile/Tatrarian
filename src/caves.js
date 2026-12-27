@@ -18,12 +18,31 @@ const vertex = `${LIGHT} ${PLACE}
   attribute vec4 tone; attribute vec3 glow; varying vec4 vTone; varying vec3 vNormal, vPlace, vGlow;
   void main(){ vTone = tone; vGlow = glow; vNormal = normal; vPlace = position; gl_Position = place(position); }`;
 const fragment = `${LIGHT} ${AIR} ${ROCK.replace('varying vec3 vRel;', '')} varying vec3 vRel, vWorld, vNormal, vPlace, vGlow; varying vec4 vTone;
-  uniform vec4 daylight;
+  uniform vec4 daylight, strata, has; uniform vec3 tint;
+  // Hollows and lumps a few centimetres wide: the slope of the picture's cells at q, seen from the side n faces.
+  vec3 cells(vec2 q, vec3 a){
+    const float e = .004; float h = texture2D(grain, q).a; vec2 s = (vec2(texture2D(grain, q + vec2(e, 0.)).a, texture2D(grain, q + vec2(0., e)).a) - h) / e / 28.;
+    return a.y > max(a.x, a.z) ? vec3(s.x, 0., s.y) : a.x > a.z ? vec3(0., s.y, s.x) : vec3(s, 0.); }
+  // Flat cracks across n, some of those that stand w metres apart, open here and closed there.
+  float crack(vec3 n, float w, vec2 q, float d){
+    float s = dot(vPlace, n) / w + (texture2D(grain, q / 1.3).r - .5) * .1, k = floor(s + .5), lot = fract(sin(k * 78.233 + w) * 43758.5453);
+    return step(.45, lot) * smoothstep(.004 + .008 * lot + d * .0012, .001, abs(s - k) * w) * smoothstep(.47, .58, texture2D(grain, q / 5.9 + lot).b); }
   void main(){
     if (vGlow.z > .5 * texture2D(grain, vPlace.xy / 3.1 + vPlace.z / 3.7).r + .2 * texture2D(grain, vPlace.zy / .9).b - .3) discard;
     vec3 n = normalize(vNormal), g, view = normalize(-vRel), p = vPlace * 1.7; float d = length(vRel);
-    vec3 stone = rock(p, n, dFdx(vRel) * 1.7, dFdy(vRel) * 1.7, g) * vec3(1.22, 1.12, .96);
+    vec3 stone = rock(p, n, dFdx(vRel) * 1.7, dFdy(vRel) * 1.7, g) * tint, a = abs(n);
     vec4 fine = texture2D(grain, vPlace.xz / 1.9 + vPlace.y * .31), wide = texture2D(grain, vec2(vPlace.x + vPlace.z, vPlace.y * 1.6) / 11.);
+    vec2 q = a.y > max(a.x, a.z) ? vPlace.xz : a.x > a.z ? vPlace.zy : vPlace.xy;
+    // Beds one on another: each a little lighter or darker, with a worn seam between them.
+    float level = dot(vPlace, strata.xyz) / strata.w; level += .3 * sin(level * 2.4) + .17 * sin(level * 5.3 + 1.) + (wide.r - .5) * .4;
+    float layer = floor(level + .5), off = level - layer, lot = fract(sin(layer * 12.9898) * 43758.5453), worn = .15 + .85 * lot * lot;
+    float seam = has.x * worn * smoothstep(.06 + .1 * fine.a, .0, abs(off));
+    stone *= (1. - .34 * seam) * (1. + .5 * has.x * (fract(lot * 7.31) - .5));
+    // Every bed stands out in the middle and falls back to its edges.
+    g += strata.xyz * has.x * (off * abs(off) * 1.6 + sign(off) * seam * .35);
+    // Cracks healed with white calcite.
+    float vein = has.y * min(crack(vec3(.79, .34, .5), .47, q, d) + crack(vec3(-.33, .52, .79), .71, q, d) + .6 * crack(vec3(.42, -.78, .46), .31, q, d), 1.);
+    stone = mix(stone, vec3(.46, .44, .4), vein * .55);
     // White moonmilk and flowstone, with ochre bands where iron came down with the water.
     float coat = smoothstep(.25, .75, vTone.x + (wide.r - .5) * .8 * step(.01, vTone.x));
     vec3 pale = mix(vec3(.62, .58, .5), vec3(.42, .27, .13), smoothstep(.45, .75, vTone.y + (texture2D(grain, vec2(vPlace.x * .3 + vPlace.z * .21, vPlace.y * .05)).r - .5) * 1.1)) * (.72 + .4 * fine.b);
@@ -31,7 +50,14 @@ const fragment = `${LIGHT} ${AIR} ${ROCK.replace('varying vec3 vRel;', '')} vary
     // Clay and grit on the floor, packed hard where people walk.
     float bed = smoothstep(.62, .85, n.y) * smoothstep(-.1, .25, vTone.w);
     vec3 clay = mix(vec3(.15, .105, .065), vec3(.21, .195, .17), vTone.z) * (.55 + .5 * fine.b + .35 * fine.a);
+    float near = smoothstep(9., 3., d), gravel = has.w * bed * smoothstep(.4, .62, texture2D(grain, vPlace.xz / 4.3).b);
+    if (gravel > 0.) { float c = texture2D(grain, vPlace.xz / 2.6).a; clay = mix(clay, tint * mix(.1, .23, texture2D(grain, vPlace.xz / 1.1).b) * smoothstep(.3, .75, c), gravel); }
     base = mix(base, clay, bed * mix(.85, .55, coat) );
+    // Scallops in the walls, pebbles under the feet.
+    if (near > 0.) {
+      g += near * gravel * 1.2 * cells(vPlace.xz / 2.6, vec3(0., 1., 0.));
+      g -= near * has.z * (1. - bed) * (1. - coat) * smoothstep(.35, .6, wide.b) * .55 * cells(q / 1.6, a);
+    }
     vec3 nr = rough(n, g * mix(1., .35, coat) * mix(1., .5, bed));
     float open = mix(.32, 1., clamp(vTone.w, 0., 1.)), damp = mix(.35, 1., smoothstep(.35, .7, wide.r)) * (1. - bed * .5);
     vec3 sky = (skyColor * .9 + sunColor * .16) * vGlow.x * (.65 + .35 * nr.y), light = (sky + vec3(1., .72, .42) * vGlow.y * (.7 + .3 * dot(nr, n))) * open + vec3(.0035, .004, .005);
@@ -52,7 +78,7 @@ const fragment = `${LIGHT} ${AIR} ${ROCK.replace('varying vec3 vRel;', '')} vary
     float seen = dot(color, vec3(.3, .55, .15));
     gl_FragColor = vec4(blend(color), 1.);
     #include <colorspace_fragment>
-  }`.replace('uniform vec4 daylight;', 'uniform vec3 body;');
+  }`.replace('uniform vec4 daylight, ', 'uniform vec3 body; uniform vec4 ');
 // Still water: the lamps and the walls in it.
 const poolFragment = `${LIGHT} ${AIR} varying vec3 vRel, vWorld, vNormal, vPlace, vGlow; varying vec4 vTone;
   void main(){
@@ -88,7 +114,10 @@ export function createCaves(scene, terrain, uniforms, list) {
     cave.meshes.push(mesh);
     return mesh;
   }
-  const look = cave => cave.look ??= new T.ShaderMaterial({vertexShader: vertex, fragmentShader: fragment, uniforms: {...uniforms, shift: cave.shift}});
+  const look = cave => {
+    const {bed: [azimuth, dip, thick], tint, has} = cave.rock, a = azimuth * PI / 180, d = dip * PI / 180;
+    return cave.look ??= new T.ShaderMaterial({vertexShader: vertex, fragmentShader: fragment, uniforms: {...uniforms, shift: cave.shift, tint: {value: tint}, has: {value: has}, strata: {value: [sin(d) * sin(a), cos(d), -sin(d) * cos(a), thick]}}});
+  };
 
   // Everything about the cave that takes a moment: made on the first visit.
   function open(cave) {

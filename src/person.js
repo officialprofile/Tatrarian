@@ -204,9 +204,9 @@ export function head(uniforms) {
     return {eye, shut, m};
   });
   let blink = 2, gaze = {x: 0, y: 0, to: [0, 0], wait: 1};
-  return {...it, update(dt) {
+  return {...it, update(dt, asleep) {
     if ((blink -= dt) < -.16) blink = 1.5 + random() * 4.5;
-    const closed = blink < 0 ? sin(min(1, -blink / .16) * PI) : 0;
+    const closed = asleep ? 1 : blink < 0 ? sin(min(1, -blink / .16) * PI) : 0;
     // Eyes jump from one thing to another.
     if ((gaze.wait -= dt) < 0) { gaze.wait = .6 + random() * 2.6; gaze.to = [(random() - .5) * .5, (random() - .5) * .14]; }
     gaze.x = lerp(gaze.x, gaze.to[0], min(1, dt * 22));

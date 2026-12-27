@@ -48,6 +48,10 @@ STEPS = {
     'rock': (770085, 'Vrymaa', 0, 16, 80), 'snow': (719624, 'msimmonsvoice', 0, 56, 90), 'ice': (732880, 'SoundsLikeYukon', 0, 12, 90),
     'wade': (861369, 'ChristopherJngs', 0, 8.8, 90), 'floor': (565716, 'ralph.whitehead', 0, 59, 60)
 }
+# Bush-crickets on a summer night, each a loop of CHIRPS seconds: (recording, author, from this second on, lowest and highest tone in Hz, only the chirps).
+# The field cricket hardly lives in the Tatras: GBIF has it only at their western foot.
+INSECTS = {'cantans': (INAT % '2092563.mp3', 'Евгений Маринкин', 2, (5500, 13000), False), 'pholidoptera': (INAT % '813861.m4a', 'Jenn Wren', 1.5, (7000, 15500), True)}
+CHIRPS, HIGH = 26, 32000      # their song is too high for RATE
 SLOT, PACES = .6, 8      # every step has its own SLOT seconds in the file and begins a twentieth of a second into it
 
 def fetch(url):
@@ -72,10 +76,10 @@ def clip(sound, start, end, band):
     loud = np.sqrt(signal.fftconvolve(part ** 2, np.ones(RATE // 10) / (RATE // 10), 'valid').max())
     return part * min(.2 / loud, .95 / np.abs(part).max())
 
-def loop(sound, start):
-    """LOOP seconds that run on into themselves, with a tenth of a second more at both ends, where mp3 keeps its padding."""
-    n, over, edge = LOOP * RATE, 3 * RATE, RATE // 10
-    part = signal.sosfiltfilt(signal.butter(2, 60, 'highpass', fs=RATE, output='sos'), sound[int(start * RATE):int(start * RATE) + n + over])
+def loop(sound, start, seconds=LOOP, band=60, rate=RATE):
+    """Seconds that run on into themselves, with a tenth of a second more at both ends, where mp3 keeps its padding."""
+    n, over, edge = seconds * rate, 3 * rate, rate // 10
+    part = signal.sosfiltfilt(signal.butter(2, band, 'highpass' if band == 60 else 'bandpass', fs=rate, output='sos'), sound[int(start * rate):int(start * rate) + n + over])
     k = np.linspace(0, np.pi / 2, over)
     part[:over] = part[:over] * np.sin(k) + part[n:] * np.cos(k)
     part = part[:n] * .1 / part[:n].std()
@@ -117,12 +121,30 @@ def steps():
         print('step', ground, count)
     return credits
 
-def read(url):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', fetch(url), '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'], capture_output=True).stdout
+def chirps(sound, rate):
+    """Presses down everything between the chirps, and whatever sounds low as well: hands and steps."""
+    def loud(low, high): return np.sqrt(np.maximum(signal.fftconvolve(signal.sosfiltfilt(signal.butter(4, (low, high), 'bandpass', fs=rate, output='sos'), sound) ** 2, np.ones(rate // 50) / (rate // 50), 'same'), 0))
+    song, noise = loud(8000, 15000), loud(1000, 5000)
+    on = (song > np.percentile(song, 97) * .3) & (noise < np.median(noise) * 3)
+    near = signal.fftconvolve(on.astype(float), np.ones(rate // 8), 'same') > .5
+    return sound * (.12 + .88 * np.clip(signal.fftconvolve(near.astype(float), np.hanning(rate // 20) / np.hanning(rate // 20).sum(), 'same'), 0, 1))
+
+def insects():
+    credits = []
+    for kind, (url, author, start, band, only) in INSECTS.items():
+        sound = read(url, HIGH)
+        song = loop(chirps(sound, HIGH) if only else sound, start, CHIRPS, band, HIGH)
+        write(kind, song * min(1, .9 / np.abs(song).max()), HIGH, '-cutoff', '15500', '-b:a', '64k')
+        page = url.replace('static.inaturalist.org/sounds', 'www.inaturalist.org/sounds').rsplit('.', 1)[0]
+        credits.append(f'{kind}.mp3: {author}, CC BY 4.0, {page}')
+    return credits
+
+def read(url, rate=RATE):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', fetch(url), '-ac', '1', '-ar', str(rate), '-f', 'f32le', '-'], capture_output=True).stdout
     return np.frombuffer(raw, np.float32).astype(float)
 
-def write(name, sound):
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-b:a', '48k', OUT / f'{name}.mp3'], input=sound.astype(np.float32).tobytes(), check=True)
+def write(name, sound, rate=RATE, *more):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-b:a', '48k', *more, OUT / f'{name}.mp3'], input=sound.astype(np.float32).tobytes(), check=True)
 
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
@@ -142,5 +164,5 @@ if __name__ == '__main__':
         print(kind, count)
     write('stream', loop(read(STREAM[0]), STREAM[3]))
     credits.append(f'stream.mp3: {STREAM[1]}, {STREAM[2]}, {STREAM[0]}')
-    credits += steps()
+    credits += insects() + steps()
     (OUT / 'autorzy.txt').write_text('\n'.join(credits) + '\n')

@@ -145,6 +145,7 @@ async function start() {
   const relight = () => {
     light = sky.set(dial.hour, month, weather.now, under);
     document.body.classList.toggle('night', light.day < .45);
+    map.darken(light.day < .45);
     const u = sky.uniforms, dir = u.sunDir.value;
     sun.position.copy(dir);
     sun.color.copy(u.sunColor.value);
@@ -280,7 +281,7 @@ async function start() {
   // Each of these shows only where it can be used.
   const offer = (s, mode) => {
     const free = mode === 'hiker' && !s.travel, camping = free && !s.swimming && !inside.here, x = s.body.x, n = -s.body.z;
-    const show = {fire: camping, tent: camping, torch: camping || free && s.diving || !s.travel && inside.here?.kind === 'cave', roast: camping && (camp.roasting || camp.warm(x, n)), dive: free && s.swimming && !terrain.frozen && terrain.water(x, n) - terrain.height(x, n) > 2, enter: !s.travel && Boolean(inside.choice), pet: petting.on || Boolean(petting.choice)};
+    const show = {fire: camping, tent: camping, torch: camping || free && s.diving || !s.travel && inside.here?.kind === 'cave', roast: camping && (camp.roasting || camp.warm(x, n)), dive: s.diving || controls.deep, enter: !s.travel && Boolean(inside.choice), pet: petting.on || Boolean(petting.choice)};
     for (const id in show) $(id).hidden = !show[id];
     $('camp').hidden = !Object.values(show).some(Boolean);
     for (const kind of ['fire', 'tent']) if (!camp.places[kind]) $(kind).setAttribute('aria-pressed', 'false');
@@ -288,7 +289,7 @@ async function start() {
     $('pet').setAttribute('aria-pressed', String(petting.on));
     if (show.enter) $('enter').lastElementChild.textContent = inside.choice === 'in' ? 'Wejdź' : 'Wyjdź';
     $('dive').setAttribute('aria-pressed', String(s.diving));
-    $('dive').lastElementChild.textContent = s.diving ? `Wypłyń · ${Math.max(0, s.under - s.body.y - .7).toFixed(1).replace('.', ',')} m` : 'Zanurkuj';
+    $('dive').lastElementChild.textContent = s.diving ? `Wypłyń · ${Math.max(0, terrain.water(x, n) - s.body.y - .7).toFixed(1).replace('.', ',')} m` : 'Zanurkuj';
   };
 
   // Menus above the bar: one at a time.
@@ -396,9 +397,9 @@ async function start() {
     ray.setFromCamera(new T.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera);
     if (inside.here?.kind === 'cave') {
       const {cave} = inside.here, part = inside.part;
-      return ui.card(part?.[0] || cave.n, [['kind', part && cave.n], ['kind', cave.about], ['desc', part?.[2]], ['desc', cave.d]]);
+      return ui.card(part?.[0] || cave.n, [['kind', part && cave.n], ['kind', cave.about], ['desc', part?.[2]], ['desc', cave.d], ['desc', cave.rock.n]]);
     }
-    if (inside.here) {
+    if (inside.shut) {
       const {x, z} = controls.state.body, near = places.filter(p => ['hut', 'museum', 'landmark'].includes(p.k) && Math.hypot(p.x - x, p.y + z) < 45).sort((a, b) => Math.hypot(a.x - x, a.y + z) - Math.hypot(b.x - x, b.y + z))[0];
       return near && ui.show(near);
     }
@@ -492,10 +493,10 @@ async function start() {
     animals.update(dt, s.yaw, above, winter || weather.now.thunder > .5, s.mode === 'hiker' && !s.travel && !inside.here, month);
     petting.update(dt);
     life.update(dt, now / 1000, renderer.domElement.height, camera, s.mode === 'hiker' ? s.body : eye, s.diving);
-    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.here?.kind, above, speed: s.travel ? 0 : s.speed, sun: light.up, month, winter, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});
-    if (!s.travel && !inside.here) slides.update(dt, renderer.domElement.height);
-    precipitation(now / 1000, s.under || inside.here ? {...weather.now, rain: 0, snow: 0} : weather.now, flakes);
-    drifting(dt, s.under || inside.here ? 0 : weather.now.puffs, weather.now.wind, eye);
+    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.shut?.kind, above, speed: s.travel ? 0 : s.speed, sun: light.up, month, winter, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});
+    if (!s.travel && !inside.shut) slides.update(dt, renderer.domElement.height);
+    precipitation(now / 1000, s.under || inside.shut ? {...weather.now, rain: 0, snow: 0} : weather.now, flakes);
+    drifting(dt, s.under || inside.shut ? 0 : weather.now.puffs, weather.now.wind, eye);
     storm(dt, weather.now.thunder, eye, s.yaw, size, s.under > 0);
     if ((slow += dt) > .35) {
       slow = 0;
@@ -513,7 +514,7 @@ async function start() {
       map.draw();
       offer(s, mode);
     }
-    shadows(camera, inside.here ? null : controls.trunk(), inside.here ? [] : animals.living.map(a => a.mesh));
+    shadows(camera, inside.here ? null : controls.trunk(), inside.shut ? [] : animals.living.map(a => a.mesh));
     inside.draw(renderer);
     ink(dt);
     ui.place();

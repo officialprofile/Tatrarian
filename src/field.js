@@ -14,18 +14,22 @@ function lumps(x, y, z) {
 }
 
 export function createField(cave) {
-  const node = i => cave.nodes.slice(i * 3, i * 3 + 3).map(v => v / 10), tubes = [], cells = new Map(), stones = [], ladders = [], pools = [];
+  const node = i => cave.nodes.slice(i * 3, i * 3 + 3).map(v => v / 10), tubes = [], cells = new Map(), stones = [], kettles = [], ladders = [], pools = [];
+  const {bed: [azimuth, dip], lean = 0} = cave.rock, fall = Math.tan(dip * Math.PI / 180) * lean, fx = sin(azimuth * Math.PI / 180) * fall, fn = cos(azimuth * Math.PI / 180) * fall;
   const add = (from, to, wide, high, style, ends) => {
     const [ax, an, ay] = from, [bx, bn, by] = to, dx = bx - ax, dn = bn - an, dy = by - ay, run = hypot(dx, dn);
     const t = {ax, ay, an, dx, dy, dn, run, l2: dx * dx + dn * dn || 1e-9, l3: dx * dx + dn * dn + dy * dy, half: wide / 2, high, style, ends, steep: abs(dy) > run * 1.5};
-    t.rough = style.includes('c') ? 0 : clamp((t.half - .4) * .42, .06, .38);
+    // What water dissolved under pressure is smooth.
+    t.rough = style.includes('c') ? 0 : clamp((t.half - .4) * .42, .06, .38) * (style.includes('k') ? .5 : 1);
+    // Along the beds the roof falls to one side as they do: metres per metre to the right of the passage.
+    t.tilt = style.includes('c') || t.steep || t.half < 1.2 ? 0 : (fn * dx - fx * dn) / (run || 1);
     tubes.push(t);
     const m = t.half + REACH;
     for (let i = floor((min(ax, bx) - m) / CELL); i <= (max(ax, bx) + m) / CELL; i++) for (let j = floor((min(an, bn) - m) / CELL); j <= (max(an, bn) + m) / CELL; j++) {
       const u = clamp((((i + .5) * CELL - ax) * dx + ((j + .5) * CELL - an) * dn) / t.l2, 0, 1);
       if (hypot((i + .5) * CELL - ax - dx * u, (j + .5) * CELL - an - dn * u) > m + CELL * .71) continue;
       const key = i * 8192 + j;
-      if (!cells.has(key)) cells.set(key, {tubes: [], stones: [], pools: []});
+      if (!cells.has(key)) cells.set(key, {tubes: [], stones: [], kettles: [], pools: []});
       cells.get(key).tubes.push(t);
     }
     return t;
@@ -35,7 +39,7 @@ export function createField(cave) {
   // The passage goes on a little way out of every opening, so that its wall does not close there.
   const doors = cave.doors.map(([k, kind, yaw]) => {
     const [x, n, y] = node(k), widest = tubes.filter(t => t.ends.includes(k)).sort((a, b) => b.half - a.half)[0], s = sin(yaw), c = cos(yaw), up = kind === 'shaft';
-    add([x, n, y], up ? [x + s * 2, n + c * 2, y + 6] : [x + s * 6, n + c * 6, y], widest.half * 2, widest.high, widest.style, [k]);
+    add([x, n, y], up ? [x + s * 2, n + c * 2, y + 6] : [x + s * 6, n + c * 6, y], widest.half * 2, widest.high, widest.style.replace('v', ''), [k]);
     return {k, kind, yaw, x, n, y, s, c, half: widest.half, high: widest.high};
   });
   for (const [kind, ...a] of cave.props) {
@@ -54,20 +58,33 @@ export function createField(cave) {
     }
   });
 
+  // Kettles: round hollows in the roof.
+  tubes.forEach((t, k) => {
+    if (!t.style.includes('k')) return;
+    for (let i = 0, count = t.run * t.half * .45; i < count; i++) {
+      const u = dice(k, i, 11), off = (dice(k, i, 12) - .5) * 1.4 * t.half, r = min(.35 + .75 * dice(k, i, 13) ** 2, t.half * .6), x = t.ax + t.dx * u + t.dn / (t.run || 1) * off, n = t.an + t.dn * u - t.dx / (t.run || 1) * off;
+      const s = {x, n, y: t.ay + t.dy * u + height(t, off) * (.4 + .6 * sqrt(1 - (off / t.half) ** 2)) - .1 * r, r};
+      kettles.push(s);
+      spread('kettles', x, n, r + .5, s);
+    }
+  });
+
   for (const t of tubes) t.kin = tubes.filter(o => !o.steep && (o === t || o.ends.some(e => t.ends.includes(e))));
   let stamp = 0;
+  // How high the roof is `off` metres to the right of the middle.
+  function height(t, off) { return t.high + clamp(t.tilt * off, -max(0, t.high - 2.3), t.high * .5); }
 
   // Of the passages near (x, n) at() has just noted r, how far out to the side of them this is, and base, the height of their floor.
   function tube(t, x, y, n) {
     if (t.steep) {
       const u = clamp(((x - t.ax) * t.dx + (n - t.an) * t.dn + (y - .8 - t.ay) * t.dy) / t.l3, 0, 1);
-      return hypot(x - t.ax - t.dx * u, y - .8 - t.ay - t.dy * u, n - t.an - t.dn * u) - .9;
+      return hypot(x - t.ax - t.dx * u, y - .8 - t.ay - t.dy * u, n - t.an - t.dn * u) - (t.style.includes('v') ? t.half * (1 - .45 * u) : .9);
     }
     // The floors of passages that meet run into one another without steps.
     let sum = 0, base = 0;
     for (const o of t.kin) if (o.stamp === stamp && o.r < 1) { const w = (1 - o.r) ** 2 + 1e-6; sum += w; base += w * o.base; }
     base = t.floor = sum ? base / sum : t.base;
-    const {r} = t, up = (y - base) / t.high;
+    const {r} = t, up = (y - base) / t.tall;
     const q = up > .4 ? hypot(r, (up - .4) / .6) : r * (1 + .12 * (.4 - up)), wall = (q - 1) * min(t.half, t.high * .6), under = base - y;
     // The wall meets the floor in a curve.
     const h = max(0, .3 - abs(wall - under)) / .3;
@@ -84,6 +101,7 @@ export function createField(cave) {
       const u = clamp(((x - t.ax) * t.dx + (n - t.an) * t.dn) / t.l2, 0, 1);
       t.r = hypot(x - t.ax - t.dx * u, n - t.an - t.dn * u) / t.half;
       t.base = t.ay + t.dy * u;
+      t.tall = t.tilt ? height(t, ((x - t.ax) * t.dn - (n - t.an) * t.dx) / t.run) : t.high;
       t.stamp = stamp;
     }
     for (const t of cell.tubes) {
@@ -94,6 +112,7 @@ export function createField(cave) {
       const h = max(0, .5 - abs(d - v)) / .5;
       d = min(d, v) - h * h * .125;
     }
+    for (const s of cell.kettles) { const v = hypot(x - s.x, y - s.y, n - s.n) - s.r, h = max(0, .25 - abs(d - v)) / .25; d = min(d, v) - h * h * .0625; }
     if (d > .7 || d < -1.6) return d;
     if (sum) {
       const a = rough / sum;
@@ -206,7 +225,7 @@ export function createField(cave) {
       const m = t.half + .9, steps = Math.ceil(sqrt(t.l3) / (size / 2)) || 1;
       for (let s = 0; s <= steps; s++) {
         const x = t.ax + t.dx * s / steps, y = t.ay + t.dy * s / steps, n = t.an + t.dn * s / steps;
-        for (let i = floor((x - m) / size); i <= (x + m) / size; i++) for (let j = floor((y - .9) / size); j <= (y + max(t.high, 1.6) + .9) / size; j++) for (let k = floor((n - m) / size); k <= (n + m) / size; k++) found.set(`${i}_${j}_${k}`, [i * size, j * size, k * size]);
+        for (let i = floor((x - m) / size); i <= (x + m) / size; i++) for (let j = floor((y - .9) / size); j <= (y + max(t.high + min(abs(t.tilt) * t.half, t.high * .5), 1.6) + .9) / size; j++) for (let k = floor((n - m) / size); k <= (n + m) / size; k++) found.set(`${i}_${j}_${k}`, [i * size, j * size, k * size]);
       }
     }
     return [...found.values()];

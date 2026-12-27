@@ -28,7 +28,7 @@ export function createPetting(animals, state) {
 
   return {
     get on() { return Boolean(pet); },
-    get choice() { return state.mode === 'hiker' && !state.travel && !state.swimming && !state.diving && !state.inside && !state.seated ? animals.closest(state.body, REACH)?.a || null : null; },
+    get choice() { return state.mode === 'hiker' && !state.travel && !state.swimming && !state.diving && !state.inside && !state.asleep && !state.seated ? animals.closest(state.body, REACH)?.a || null : null; },
     toggle() {
       if (pet) { end(); return false; }
       pet = this.choice;

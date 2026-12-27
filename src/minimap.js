@@ -26,8 +26,8 @@ export function createMinimap(box, canvas, terrain, {trails, places, valleys}, c
     g.putImageData(image, 0, 0);
   };
   shape(false);
-  // Trails as curves, so that they stay sharp when the map is magnified.
-  const curves = new Map();
+  // Trails as curves, so that they stay sharp when the map is magnified: colours by day and by night.
+  const curves = new Map(), DARK = {'#c62f27': '#e8655b', '#2560c0': '#6f9df0', '#17803c': '#4fb673', '#d8a900': '#e6c65a', '#222': '#a9afb8', '#7a5030': '#a08a72'};
   for (const t of trails) {
     const colour = {red: '#c62f27', blue: '#2560c0', green: '#17803c', yellow: '#d8a900', black: '#222'}[t.c] || '#7a5030';
     if (!curves.has(colour)) curves.set(colour, new Path2D());
@@ -47,7 +47,7 @@ export function createMinimap(box, canvas, terrain, {trails, places, valleys}, c
   canvas.height = Math.round(canvas.width * h / w);
   const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height, MAX = 16, {body} = controls.state;
   // The visible part: magnification and middle (in pixels of the relief).
-  let zoom = 1, cx = w / 2, cy = h / 2, coloured = true, drag = null, chart = null;
+  let zoom = 1, cx = w / 2, cy = h / 2, coloured = true, night = false, drag = null, chart = null;
   const large = () => box.classList.contains('big'), hold = (v, size) => Math.max(size / zoom / 2, Math.min(size - size / zoom / 2, v));
   const label = () => canvas.setAttribute('aria-label', large() ? 'Mapa. Kliknij miejsce, aby się tam przenieść.' : 'Powiększ mapę');
   const resize = big => { if (big === large()) return; box.classList.toggle('big', big); label(); follow(); draw(); };
@@ -173,9 +173,13 @@ export function createMinimap(box, canvas, terrain, {trails, places, valleys}, c
     c.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
     c.drawImage(relief, 0, 0);
     if (chart) for (const layer of chart.layers) c.drawImage(...layer);
+    // By night the land lies in moonlight. The plan of a cave is dark as it is.
+    if (night && !chart?.cave) Object.assign(c, {globalCompositeOperation: 'multiply', fillStyle: '#4a5b84'}), c.fillRect(0, 0, w, h), c.globalCompositeOperation = 'source-over';
     c.lineWidth = W / canvas.clientWidth * Math.min(1.8, .35 + .18 * zoom) / k;
     c.lineJoin = 'round';
-    if (!chart?.cave) for (const [colour, path] of curves) { c.strokeStyle = coloured ? colour : '#5d4c3b'; c.stroke(path); }
+    c.globalAlpha = night ? large() ? .8 : .5 : 1;
+    if (!chart?.cave) for (const [colour, path] of curves) { c.strokeStyle = coloured ? night ? DARK[colour] : colour : night ? '#75685c' : '#5d4c3b'; c.stroke(path); }
+    c.globalAlpha = 1;
     if (large() && !chart && !canvas.getAnimations().length) write(k, x0, y0);
     const s = W / canvas.clientWidth * (large() ? 7.5 : 4.6);
     c.setTransform(1, 0, 0, 1, (body.x / step - x0) * k, (h + body.z / step - y0) * k);
@@ -191,5 +195,5 @@ export function createMinimap(box, canvas, terrain, {trails, places, valleys}, c
     c.fill();
     c.stroke();
   }
-  return {draw, resize, toggle: () => resize(!large()), paint(on) { coloured = on; draw(); }, drain(dry) { shape(dry); draw(); }};
+  return {draw, resize, toggle: () => resize(!large()), paint(on) { coloured = on; draw(); }, drain(dry) { shape(dry); draw(); }, darken(on) { if (on !== night) { night = on; draw(); } }};
 }

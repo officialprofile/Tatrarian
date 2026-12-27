@@ -2,8 +2,10 @@
 
 Run after build.py; it reads the finished tiles. No survey of a Tatra cave is published as data. The plans of five caves
 come from OpenStreetMap, where their corridors are drawn; altitudes, lengths and sizes of the chambers come from
-pl.wikipedia.org (after the cave register of PIG-PIB). Between the known altitudes the floor is interpolated.
-Of Dziura and Belianska jaskyňa only the order and size of the parts is known: their plans are schematic."""
+pl.wikipedia.org (after the cave register of PIG-PIB) and from the measurements given by epimenides.sktj.pl.
+Between the known altitudes the floor is interpolated. The section of Dziura follows its measured depths (T. Zwijacz-Kozica
+1995), the way it runs is that of the hill above. In Belianska jaskyňa the order of the chambers comes from the guide of
+its keepers (ssj.sk) and the lie of the beds from their survey (Aragonit 7 and 8); how the loop winds is schematic."""
 import json, math, os
 import numpy as np
 from config import OUT, CELL
@@ -13,7 +15,28 @@ from lakes import read_tiles
 OSM = {e['id']: geo.line(e['geometry']) for e in geo.load('caves') if e.get('geometry')}
 rng = np.random.default_rng(7)
 
-# Sizes: width and height in metres. Styles: m moonmilk, d dripstones, b boulders, c concrete, s steps.
+# The rock: name, dip of the beds [azimuth, degrees, thickness in metres], colour, and how much there is of
+# [seams between beds, calcite veins, scallops left by flowing water, pebbles on the floor]; lean: how far the roofs follow the beds.
+# Rock and dips in Poland: the measured point nearest to the cave on the Detailed Geological Map of the Tatras 1:10 000 (PIG-PIB).
+# Thickness and colour are read from the descriptions of the formations. Scallops of Mylna: Pluta and Siemek 2023.
+ROCKS = {
+    'Jaskinia Mylna': dict(n='Jasny wapień z przełomu jury i kredy (formacja z Raptawickiej Turni). Warstwy stoją prawie pionowo: 84° ku północy.',
+                           bed=[349, 84, 1.7], tint=[1.3, 1.22, 1.06], has=[.35, .25, 1, .8]),
+    'Jaskinia Raptawicka': dict(n='Jasny wapień z przełomu jury i kredy (formacja z Raptawickiej Turni). Warstwy stoją prawie pionowo: 84° ku północy.',
+                                bed=[349, 84, 1.7], tint=[1.3, 1.22, 1.06], has=[.35, .25, .5, .5]),
+    'Jaskinia Obłazkowa': dict(n='Jasny wapień z przełomu jury i kredy (formacja z Raptawickiej Turni). Warstwy stoją prawie pionowo: 84° ku północy.',
+                               bed=[349, 84, 1.7], tint=[1.3, 1.22, 1.06], has=[.35, .25, .7, .5]),
+    'Jaskinia Mroźna': dict(n='Jasny wapień z przełomu jury i kredy, płaszczowina Czerwonych Wierchów. Warstwy leżą prawie płasko: 18° ku północnemu wschodowi.',
+                            bed=[42, 18, 1.4], tint=[1.26, 1.2, 1.06], has=[.45, .3, .35, .2]),
+    'Smocza Jama': dict(n='Wapień z okruchów morskich organizmów z dolnej kredy (urgon). Warstwy stoją prawie pionowo: 82° ku północnemu wschodowi.',
+                        bed=[32, 82, 1.2], tint=[1.05, 1.02, .95], has=[.45, .3, .4, 0]),
+    'Dziura': dict(n='Ciemniejszy wapień ze środkowego triasu, płaszczowina kriżniańska. Warstwy opadają 36° ku północy.',
+                   bed=[8, 36, .35], tint=[.84, .83, .8], has=[.9, .7, 0, 0], lean=.5),
+    'Jaskinia Bielska': dict(n='Ciemnoszary wapień gutensztajński ze środkowego triasu, płaszczowina kriżniańska, z białymi żyłami kalcytu. Warstwy opadają 44° ku wschodowi.',
+                             bed=[78, 44, .5], tint=[.62, .64, .67], has=[.9, 1, .3, 0], lean=.8),
+}
+
+# Sizes: width and height in metres. Styles: m moonmilk, d dripstones, b boulders, c concrete, s steps, k kettles in the roof, v a chimney.
 CRAWL, NARROW, PATH = (1.2, 1.9, ''), (1.3, 2.3, ''), (1.6, 2.6, '')
 
 
@@ -128,10 +151,12 @@ def build():
     c.part('Wielka Izba', c.node(*OSM[353587566][2]), 'Jedna z dwóch największych komór: 16 na 5 metrów, do 10 metrów wysokości.')
     c.part('Ulica Pawlikowskiego', c.node(*OSM[353587438][4]), 'Nazwana na cześć Jana Gwalberta Pawlikowskiego, badacza jaskiń Doliny Kościeliskiej.')
     c.part('Skośna Komora', c.node(*OSM[353587570][1]))
-    c.part('Biała Ulica', c.node(*OSM[353587656][8]), 'Nazwa pochodzi od mleka wapiennego, które pokrywało ściany. Zostały z niego resztki.')
-    c.part('Wielki Chodnik', c.node(*OSM[626739910][1]), 'Szlak idzie tu półką w ścianie nad trzymetrową szczeliną, ubezpieczoną łańcuchami.')
+    c.part('Biała Ulica', c.node(*OSM[353587656][8]), 'Nazwa pochodzi od mleka wapiennego, które pokrywało ściany. Zostały z niego resztki. Na dnie stoją kałuże.')
+    c.part('Wielki Chodnik', c.node(*OSM[626739910][1]), 'Szlak idzie tu półką w ścianie nad trzymetrową szczeliną, ubezpieczoną łańcuchami. Drobne wgłębienia w ścianach, średnio pięciocentymetrowe, wyżłobił Kościeliski Potok, gdy płynął tędy na północny wschód.')
     c.part('Wysoka Szczelina', c.node(*OSM[353587783][3]), 'Kilkanaście metrów wysokości, niecały metr szerokości.')
     c.part('Komora Końcowa', c.node(*last[-2]), 'Niska komora przy otworze północnym. Zimą rosną tu lodowe kolumny.')
+    for i, r in ((6, .8), (9, .7)):
+        c.props.append(['pool', c.node(*OSM[353587656][i]), r])
     ledge = [c.node(*p) for p in OSM[626739910] + last[1:4]]
     c.props.append(['chain', *ledge])
     # The slit: three metres deep, to the right of the ledge.
@@ -164,14 +189,14 @@ def build():
         c.way([start, *pts[1:]], size)
     low(hall, (9, 10, 'b'))
     low(right[:2], (8, 10, 'b'))
-    c.way(right[1:], (3, 5, ''))
+    c.way(right[1:], (6.5, 9, ''))
     c.way(west[:2], (3, 4.4, ''))
     c.way(west[1:], (5.5, 12, ''))
     c.way(OSM[626638605], (3.4, 6, ''))
     c.way(OSM[626638610][:4], (3, 4, ''))
     c.way(OSM[626638610][3:8], (9, 8, 'b'))
     c.way(OSM[626638610][7:], (2.6, 3, ''))
-    c.way(OSM[626638607], (1.8, 2.3, ''))
+    c.way(OSM[626638607], (1.8, 2.3, 'k'))
     for i in (626638608, 626638609):
         c.way(OSM[i], NARROW)
     for pts, i, h in ((hall, -1, -5.5), (west, -1, -9), (OSM[626638610], 5, -16), (OSM[626638610], -1, -21), (OSM[626638607], -1, -13), (OSM[626638612], 0, -3), (OSM[626638610], 0, -8)):
@@ -252,31 +277,40 @@ def build():
     total = step(line, len(line) - 1)
     ks = c.way(line, (2, 2.8, 's'))
     door(c, ks[0]); door(c, ks[-1])
+    # In the middle it widens to four metres for a stretch of eight.
+    for e, i in zip(c.edges, range(len(line))):
+        if abs((step(line, i) + step(line, i + 1)) / 2 - total / 2) < 6:
+            e[2:4] = 4, 3.4
     for i, k in enumerate(ks[1:-1], 1):
         c.nodes[k][2] = c.nodes[ks[0]][2] + (c.nodes[ks[-1]][2] - c.nodes[ks[0]][2]) * step(line, i) / total
     c.props.append(['chain', *ks[1:-1]])
     out.append(c)
 
-    # ---- Dziura: one hall with a hole in its ceiling; the plan is schematic ----
-    c = Cave(['Dziura'], 'Dziura', '175 m, otwory na 1002 i 1018 m n.p.m.', 'Jedna duża sala. W jej końcu, 16 metrów nad wejściem, jest drugi otwór i wpada przez niego światło. Przez całe lato wieje stąd chłodem.')
+    # ---- Dziura: down from the mouth under two chimneys into a hall ----
+    c = Cave(['Dziura'], 'Dziura', '175 m, otwory na 1002 i 1018 m n.p.m.', 'Dno opada od wejścia o kilkanaście metrów, dlatego zimne powietrze zalega tu przez całe lato. Jaskinię wydrążyła prawdopodobnie gorąca woda z głębi ziemi.')
     x, y = mouth(ground, 18563, 21488, 1002, 12)
-    e = .5
-    slope = math.atan2(ground(x + 5, y) - ground(x - 5, y), ground(x, y + 5) - ground(x, y - 5))
+    slope = math.atan2(ground(x + 9, y) - ground(x - 3, y), ground(x, y + 9) - ground(x, y - 3))
     ahead = lambda d, side=0: (x + math.sin(slope) * d + math.cos(slope) * side, y + math.cos(slope) * d - math.sin(slope) * side)
     base = ground(x, y)
-    a = c.way([ahead(0), ahead(5)], (3, 2.3, ''))
-    door(c, a[0])
-    b = c.way([ahead(5), (*ahead(12), base + 1), (*ahead(20), base + 2.5)], (7.5, 7, 'b'))
-    f = c.way([(*ahead(20), base + 2.5), (*ahead(27), base + 4)], (6.5, 9, 'b'))
-    hole = c.way([(*ahead(27), base + 4), (*ahead(28.5), base + 12)], (2.6, 3.4, ''))
-    c.doors.append([hole[-1], 'shaft', round(slope, 3)])
-    for d, s, z in ((14, 9, -3), (22, -9, 3)):
-        c.way([(*ahead(d - 2), base + 1.2 if d < 20 else base + 2.5), (*ahead(d, s * .55), base + z / 2 + 1), (*ahead(d + 3, s), base + z), (*ahead(d + 9, s * 1.35), base + z * 1.4)], (1.9, 2.3, ''))
-    c.part('Sala', b[1], 'Jaskinię wydrążyła prawdopodobnie gorąca woda z głębi ziemi.')
+    # metres from the mouth, floor, width and height from here on, style
+    run = [(0, 0, 3, 2.3, ''), (3.5, -.7, 6, 6.5, 'b'), (11.5, -3.2, 5, 4.2, 'b'), (17, -6, 8, 6, 'b'), (24, -9.3, 9, 7, 'bk'), (31, -11.2, 8, 6.5, 'bk'), (38, -13.3, 7, 7, 'bk'), (46, -16, 0, 0, '')]
+    ks = [c.node(*ahead(d), base + z) for d, z, *_ in run]
+    c.edges += [[a, b, *q[2:]] for a, b, q in zip(ks, ks[1:], run)]
+    door(c, ks[0])
+    out_ = min(np.arange(6, 13, .5), key=lambda d: abs(ground(*ahead(d)) - base - 16))
+    low, top = c.node(*ahead(5.5), base + 3.2), c.node(*ahead(out_), ground(*ahead(out_)) - .5)
+    c.edges += [[ks[1], low, 4, 4, ''], [low, top, 5, 3.4, 'v']]
+    c.doors.append([top, 'shaft', round(slope, 3)])
+    roof = min(24.8, min(ground(*ahead(d)) - base for d in (21, 24, 27)) - 2.5)
+    # A chimney is round below too: it begins above the heads.
+    foot = c.node(*ahead(24.5), base - 4.3)
+    c.edges += [[ks[4], foot, 2, 3, ''], [foot, c.node(*ahead(25), base + roof), 8, 3, 'v']]
+    c.part('Przedsionek', ks[1], 'W stropie jest drugi otwór, 16 metrów nad wejściem.')
+    c.part('Sala', ks[4], 'Nad głową wznosi się komin, którego szczyt leży 25 metrów powyżej wejścia. Kuliste kotły w stropie wymyła woda.')
     out.append(c)
 
     # ---- Belianska jaskyňa: a lit loop with 860 steps; the plan is schematic ----
-    c = Cave(['Jaskinia Bielańska'], 'Jaskinia Bielska', '3829 m, wejście na 890 m n.p.m.', 'Trasa ma 1370 m, 125 m różnicy wysokości i 860 schodów. Światło elektryczne zaświecono tu w 1896 roku. Na ścianach zostały podpisy poszukiwaczy skarbów z 1718 i 1731 roku.')
+    c = Cave(['Jaskinia Bielańska'], 'Jaskinia Bielska', '3829 m, wejście na 890 m n.p.m.', 'Trasa ma 1370 m, 112 m różnicy wysokości i 866 schodów. Światło elektryczne zaświecono tu w 1896 roku. Na ścianach zostały podpisy poszukiwaczy skarbów z 1718 i 1731 roku. Powietrze ma od 5 do 6,3 °C.')
     c.lit = True
     x, y = 45454., 17077.
     x, y = mouth(ground, x, y, 890, 15)
@@ -284,13 +318,13 @@ def build():
     base = ground(x, y) + .1
     ahead = lambda d, side=0: (x + math.sin(slope) * d + math.cos(slope) * side, y + math.cos(slope) * d - math.sin(slope) * side)
     # ahead, aside, height over the entrance, width, height, style, name, text
-    R = [(0, 0, 0, 2, 2.3, 'c', 'Sztuczny tunel', 'Wejście wykuto, żeby nie schodzić od dawnego otworu, który leży 82 metry wyżej.'), (22, 2, .5, 2, 2.4, 'c', '', ''), (45, -3, 1, 2.6, 4, 'd', '', ''), (78, 4, 2, 3, 4.5, 'd', '', ''),
-         (110, 0, 3, 5, 5, 'd', 'Rozdroże', 'Tu zaczyna się i kończy pętla.'), (122, 16, 9, 2.6, 4, 'ds', '', ''), (136, 34, 17, 7, 11, 'd', 'Komora Wysoka', 'Po ścianach spływają kaskady nacieków.'), (150, 52, 26, 3, 5, 'ds', '', ''),
-         (170, 62, 33, 7, 8, 'd', 'Komora SNP', ''), (190, 56, 42, 2.6, 4.5, 'ds', '', ''), (205, 40, 50, 6, 8, 'd', 'Komora Wodospadowa', 'Nacieki wyglądają jak zamarznięty wodospad.'), (222, 28, 60, 2.6, 4, 'ds', '', ''),
-         (240, 20, 68, 8, 7, 'd', 'Śpiewalnia', 'Hudobná sieň. Krople spadające do wody dają tu dźwięki, a dla gości gra się koncerty.'), (258, 6, 76, 2.6, 4, 'ds', '', ''), (268, -14, 84, 7, 8, 'd', 'Sala Palmowa', 'Stalagmity mają tu kształt pagód.'),
-         (262, -36, 92, 2.6, 4, 'ds', '', ''), (250, -54, 99, 6, 6, 'db', 'Komora Zbójnicka', 'Na dnie leży Złote Jeziorko.'), (232, -66, 104, 3, 5, 'ds', '', ''), (212, -70, 100, 8, 8, 'b', 'Komora Zawalona', 'Przewrócony stalagmit ma 2 metry wysokości i metr szerokości.'),
-         (196, -62, 90, 2.6, 4.5, 's', '', ''), (184, -48, 78, 6, 9, 'b', 'Komora Ruin', ''), (172, -34, 66, 2.6, 4, 's', '', ''), (164, -52, 54, 4, 5, '', 'Komora Rurowata', ''), (150, -64, 42, 2.4, 4, 's', '', ''),
-         (134, -54, 32, 3, 9, '', 'Przepaść Głodowa', ''), (126, -36, 21, 2.4, 4, 's', '', ''), (118, -18, 10, 2.6, 4, 's', '', ''), (110, 0, 3, 0, 0, '', '', '')]
+    R = [(0, 0, 0, 2, 2.3, 'c', 'Sztuczny tunel', 'Wejście wykuto, żeby nie schodzić od dawnego otworu, który leży 82 metry wyżej.'), (22, 2, .5, 2, 2.4, 'c', '', ''), (45, -3, 1, 2.6, 4, 'k', '', ''), (78, 4, 2, 3, 4.5, 'k', '', ''),
+         (110, 0, 3, 7, 6, 'k', 'Dworzec Wejściowy', 'Rozdroże: tu zaczyna się i kończy pętla. Kotły w stropie wymyła woda, która wypełniała całą jaskinię.'), (122, 16, 9, 2.6, 4, 'ds', '', ''), (136, 34, 17, 9, 20, 'd', 'Wysoka Komora', 'Ma 28 metrów wysokości. Biały naciek na ścianie nazwano Białą Damą z Lewoczy.'), (150, 52, 26, 3, 5, 'ds', '', ''),
+         (170, 62, 36, 5, 6, 'd', 'Długa Komora', 'Rosną tu niskie stalagmity: Kamienny Grzyb, Kamienna Waza i Gaj Krasnoludków.'), (190, 56, 48, 2.6, 4.5, 'ds', '', ''), (205, 40, 62, 7, 6, 'd', 'Sala Palmowa', 'Pośrodku jest Lustrzane Jeziorko, a po prawej grupa stalagmitów zwana Gajem Kaktusów.'), (222, 28, 80, 1.7, 2.4, 's', 'Chodba Cierpienia', 'Wąski korytarz, częściowo wykuty.'),
+         (240, 20, 99, 6, 6, 'd', 'Komora Zbójnicka', 'Na dnie leży Złote Jeziorko. Stąd 52 stopnie prowadzą do najwyższego punktu trasy, 1002 m n.p.m.'), (258, 6, 111, 2.6, 4, 'ds', '', ''), (268, -14, 104, 8, 9, 'd', 'Komora Kaltsteina', 'Jedna z najbogaciej zdobionych komór.'),
+         (262, -36, 94, 2.2, 3, 'ds', '', ''), (250, -54, 84, 9, 9, 'd', 'Komora Wielkich Wodospadów', 'Naciek, który spływa po ścianie, ma 56 metrów długości i kończy się jak piszczałki organów.'), (232, -66, 77, 4, 5, 'd', 'Galeria', 'Najpiękniej zdobiona część jaskini.'), (212, -70, 68, 5, 5, 'd', 'Cicha Sala', 'Dawniej wypełniało ją jeziorko.'),
+         (196, -62, 60, 2.6, 4.5, 'ds', '', ''), (184, -48, 52, 11, 9, 'd', 'Sala Muzyczna', 'Hudobná sieň, największa sala na trasie. Krople spadające do jeziorka dają tu dźwięki, a dla gości gra się koncerty.'), (172, -34, 46, 2.6, 4, 'ks', '', ''), (164, -52, 41, 4, 4, 'k', 'Komora Rurowa', 'Owalny korytarz wymyty przez wodę pod ciśnieniem.'), (150, -64, 36, 6, 6, 'd', 'Biała Komora', 'Stoi tu Biały Słup, największa kolumna naciekowa w jaskini.'),
+         (134, -54, 30, 8, 7, 'b', 'Głęboka Komora', ''), (126, -36, 21, 2.2, 3, 's', '', ''), (118, -18, 12, 9, 7, 'b', 'Komora Ruin', 'Runęła tu część stropu i zniszczyła dawne nacieki.'), (110, 0, 3, 0, 0, '', '', '')]
     wide = lambda d: d if d < 110 else 110 + (d - 110) * 1.75       # as long as the real loop
     ks = [c.node(*ahead(wide(d), s * 1.75), base + z) for d, s, z, *_ in R]
     for i, (a, b) in enumerate(zip(ks, ks[1:])):
@@ -309,7 +343,8 @@ def build():
         if r[6]:
             c.part(r[6], k, r[7])
     door(c, ks[0])
-    c.props.append(['pool', ks[16], 1.8]); c.props.append(['pool', ks[12], 1.4])
+    for i, r in ((10, 1.4), (12, 1.2), (20, 2)):
+        c.props.append(['pool', ks[i], r])
     out.append(c)
 
     data = []
@@ -326,6 +361,7 @@ def build():
                     o = e[1] if e[0] == k else e[0]
                     if o not in seen:
                         seen.add(o); todo.append(o)
+        assert c.title in ROCKS, c.title
         x0, y0, z0 = c.nodes[c.doors[0][0]]
         long = sum(math.dist(c.nodes[e[0]], c.nodes[e[1]]) for e in c.edges)
         steep = max((abs(c.nodes[e[0]][2] - c.nodes[e[1]][2]) / max(.1, math.dist(c.nodes[e[0]][:2], c.nodes[e[1]][:2])), e) for e in c.edges)
@@ -334,7 +370,7 @@ def build():
         print(f'{c.title}: {len(c.nodes)} nodes, {long:.0f} m, z {min(zs):.0f}..{max(zs):.0f}, unreached {len(c.nodes) - len(seen)}, steepest {steep[0]:.1f}, least rock above {thin[0]:.1f}',
               'doors', [(d[1], round(c.nodes[d[0]][0]), round(c.nodes[d[0]][1]), round(c.nodes[d[0]][2], 1), d[2]) for d in c.doors])
         o = [round(x0), round(y0), round(z0)]
-        data.append({'n': c.title, 'places': c.names, 'about': c.about, 'd': c.note, **({'lit': 1} if getattr(c, 'lit', 0) else {}), 'at': o,
+        data.append({'n': c.title, 'places': c.names, 'about': c.about, 'd': c.note, 'rock': ROCKS[c.title], **({'lit': 1} if getattr(c, 'lit', 0) else {}), 'at': o,
                      'nodes': [round((q[i] - o[i]) * 10) for q in c.nodes for i in range(3)],
                      'edges': [[a, b, round(w * 10), round(h * 10), s] for a, b, w, h, s in c.edges],
                      'doors': c.doors, 'parts': [p if p[2] else p[:2] for p in c.parts], 'props': c.props})

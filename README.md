@@ -23,8 +23,8 @@ Trzy tryby: turysta (na ziemi, w wodzie i pod nią, w jaskiniach i budynkach), o
 | `Shift` | szybciej |
 | `1` `2` `3`, kółko | odległość kamery; kółkiem można odsunąć ją kilkanaście razy dalej |
 | `Spacja` | skok (turysta), w górę (orzeł, wolna kamera) |
-| `Q` `E` | w dół i w górę (orzeł, wolna kamera, nurkujący turysta); pływający turysta nurkuje klawiszem `Q` |
-| `E` | wejście do jaskini lub budynku, przed którym stoi turysta, i wyjście |
+| `Q` `E` | w dół i w górę (orzeł, wolna kamera, nurkujący turysta); turysta w wodzie nurkuje klawiszem `Q` |
+| `E` | wejście do jaskini, budynku lub namiotu, przed którym stoi turysta, i wyjście |
 | `G` | głaskanie zwierzęcia, które stoi obok turysty |
 | `C` | turysta siada na ziemi, orzeł ląduje; ponownie `C` lub ruch: wstanie, start |
 | `M`, kliknięcie mapy | powiększenie mapy; na dużej kliknięcie przenosi w wybrane miejsce, `×` lub `Esc` ją zmniejsza |
@@ -32,9 +32,9 @@ Trzy tryby: turysta (na ziemi, w wodzie i pod nią, w jaskiniach i budynkach), o
 | dwa kliknięcia | opis miejsca, zwierzęcia, rośliny lub rzeczy na dnie jeziora |
 | `Z` | zen: sam widok, bez paneli; `Esc` przywraca panele (tylko z klawiatury) |
 
-Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać, czy kolory zanikają już z daleka, dopiero z bliska, wcale, czy widać je tylko w pobliżu; oko obok zabiera kolory, ścieżki zostają. „Atlas” zbiera 86 gatunków roślin i zwierząt Tatr: „Tu i teraz” pokazuje te, które żyją na tej wysokości w wybranym miesiącu, a karta gatunku mówi, na jakiej wysokości i kiedy go szukać. Przycisk „Pokaż” na karcie prowadzi turystę do najbliższego miejsca, w którym gatunek widać; obraz wraca do zwykłego widoku, gdy turysta ruszy. Po przyjściu w nowe miejsce jego nazwa pokazuje się na chwilę u góry. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Kropla obok wypuszcza wodę ze wszystkich jezior i rzek: poziom opada, po dnie można chodzić, a drugie kliknięcie wodę przywraca. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Kliknięcie głośnika wycisza dźwięk, suwak ustawia głośność. Ptaki i ssaki odzywają się rzadko i z daleka, każdy gatunek w swoim piętrze, miesiącu i porze dnia; we wrześniu i październiku słychać rykowisko. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
+Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać, czy kolory zanikają już z daleka, dopiero z bliska, wcale, czy widać je tylko w pobliżu; oko obok zabiera kolory, ścieżki zostają. „Atlas” zbiera 86 gatunków roślin i zwierząt Tatr: „Tu i teraz” pokazuje te, które żyją na tej wysokości w wybranym miesiącu, a karta gatunku mówi, na jakiej wysokości i kiedy go szukać. Przycisk „Pokaż” na karcie prowadzi turystę do najbliższego miejsca, w którym gatunek widać; obraz wraca do zwykłego widoku, gdy turysta ruszy. Po przyjściu w nowe miejsce jego nazwa pokazuje się na chwilę u góry. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Kropla obok wypuszcza wodę ze wszystkich jezior i rzek: poziom opada, po dnie można chodzić, a drugie kliknięcie wodę przywraca. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Kliknięcie głośnika wycisza dźwięk, suwak ustawia głośność. Ptaki i ssaki odzywają się rzadko i z daleka, każdy gatunek w swoim piętrze, miesiącu i porze dnia; we wrześniu i październiku słychać rykowisko. W ciepłe noce od lipca do października na łąkach grają pasikoniki; świerszczy polnych w Tatrach prawie nie ma. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
 
-Turysta może o każdej porze rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Zwierzęta nie uciekają; ciekawsze same podchodzą, a po chwili odchodzą. Pogłaskać można większe, od lisa wzwyż.
+Turysta może o każdej porze rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Przy namiocie przycisk „Wejdź” kładzie turystę spać na karimacie; budzi go „Wyjdź” albo pierwszy krok. Zanurkować można wszędzie, gdzie woda sięga powyżej 80 cm. Zwierzęta nie uciekają; ciekawsze same podchodzą, a po chwili odchodzą. Pogłaskać można większe, od lisa wzwyż.
 
 Do siedmiu jaskiń udostępnionych turystom i do budynków z drzwiami prowadzi też przycisk „Wejdź” na karcie miejsca. W jaskini turysta wspina się na progi sam, wystarczy iść. Mapa pokazuje wtedy plan jaskini, a pod wodą głębokość jeziora.
 
@@ -47,6 +47,10 @@ Miesiąc decyduje, czy opady to deszcz, czy śnieg. Zmienia też wysokość śni
 - Rodzaj drzew (iglaste, liściaste, modrzew): zdjęcia satelitów Copernicus Sentinel-2 z wiosny, lata i jesieni, z archiwum Element 84 na AWS
 - Nazwy, szlaki, drogi, koleje linowe, wody, pokrycie, budynki: © autorzy OpenStreetMap (ODbL)
 - Opisy miejsc, głębokości stawów, wymiary jaskiń: Wikipedia (CC BY-SA 4.0)
+- Skały i nachylenie warstw w jaskiniach: Szczegółowa mapa geologiczna Tatr 1:10 000, Państwowy Instytut Geologiczny – PIB, a dla Jaskini Bielskiej artykuły w czasopiśmie „Aragonit” (Správa slovenských jaskýň)
+- Zagłębienia wirowe w Jaskini Mylnej: M. Pluta, G. Siemek, „Landform Analysis” 42, 2023
+- Gwiazdy: baza HYG, David Nash (CC BY-SA 4.0)
+- Droga Mleczna: Deep Star Maps 2020, NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC
 - Atlas roślin i zwierząt: opisy na podstawie polskiej Wikipedii (CC BY-SA 4.0), zakresy wysokości z obserwacji zebranych przez GBIF.org
 - Zdjęcia: Wikimedia Commons, wczytywane stamtąd; autor i licencja są przy każdym zdjęciu
 - Głosy zwierząt, kroki i szum potoku (Bystra w Zakopanem): nagrania z Freesound, iNaturalist, xeno-canto i Wikimedia Commons; autorzy i licencje (CC0, CC BY, CC BY-SA, domena publiczna) w [public/voices/autorzy.txt](public/voices/autorzy.txt). Pozostałe dźwięki są syntezowane
@@ -59,6 +63,7 @@ Krzyże, kapliczki, wieże, maszty i skocznie stoją tam, gdzie wskazuje OpenStr
 Koryta potoków są wcięte w model terenu tak, żeby woda płynęła w dół.
 Największa głębokość i objętość większości stawów są zmierzone (wykaz w polskiej Wikipedii), ale kształt dna jest modelem dopasowanym do tych dwóch liczb i do stoków nad wodą. Stawy bez pomiarów mają głębokość oszacowaną. Ryby pływają tylko w stawach, w których żyją naprawdę.
 Wrak „Syreny” leży w Morskim Oku, ale jego dokładne miejsce nie zostało podane; tutaj jest przybliżone.
-Plany jaskiń Mylnej, Raptawickiej, Obłazkowej, Mroźnej i Smoczej Jamy pochodzą z OpenStreetMap, a wysokości między znanymi punktami są obliczone. Dziura i Jaskinia Bielska mają plany schematyczne: zgadza się kolejność i wielkość komór.
+Plany jaskiń Mylnej, Raptawickiej, Obłazkowej, Mroźnej i Smoczej Jamy pochodzą z OpenStreetMap, a wysokości między znanymi punktami są obliczone. Dziura ma zgodny z pomiarami przekrój, ale kierunek korytarza wynika tylko z kształtu zbocza. Jaskinia Bielska ma plan schematyczny: zgadza się kolejność i wielkość komór. Rodzaj skały w polskich jaskiniach pochodzi z mapy geologicznej, a nachylenie warstw z pomiarów zaznaczonych na niej w odległości od 66 do 273 m; grubość i kolor warstw są przybliżone.
+Gwiazdy i Droga Mleczna stoją tam, gdzie naprawdę widać je z Tatr o wybranej godzinie w wybranym miesiącu. Pełnia świeci co noc w tym samym miejscu.
 Wnętrza części schronisk, muzeów i kościołów urządzono według opisów i zdjęć, a schronisk Téryego i Zamkovskiego według planów. Wymiary i wnętrza pozostałych budynków są wymyślone.
 Szerokość potoków wynika z długości biegu powyżej, a szlaki i nazwy nie zastępują mapy turystycznej.

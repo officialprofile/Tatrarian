@@ -61,6 +61,15 @@ export function sunDirection(hour, month) {
   ];
 }
 
+// How the sky is turned at the same place and time: rows of the matrix from the places of stars (x to right ascension 0,
+// y to 6 h, z to the pole) to [east, up, south], the axes of the scene.
+export function skyTurn(hour, month) {
+  const rad = Math.PI / 180, lat = 49.2 * rad, sun = hour - (month > 3 && month < 11 ? 1 : 0) + (20 - 15) / 15 - 12, day = month * 30.4 - 15 + sun / 24;
+  // Local sidereal time: what crosses the meridian in the south now.
+  const t = (sun * 15 + 280.5 + .9856 * day) * rad, s = Math.sin(t), c = Math.cos(t), S = Math.sin(lat), C = Math.cos(lat);
+  return [-s, c, 0, C * c, C * s, S, S * c, S * s, -C];
+}
+
 // First point where a ray meets the ground. height(x, n) gives metres a.s.l.
 export function hitTerrain(height, origin, dir, far = 25000) {
   let t = 1, last = 0;

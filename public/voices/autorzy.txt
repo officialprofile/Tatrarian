@@ -45,6 +45,8 @@ lynx1.mp3, lynx2.mp3, lynx3.mp3: Aurelijus Narbutas, CC BY 4.0, https://www.inat
 eagle1.mp3, eagle2.mp3: Bubulcus, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Golden_eagle.ogg
 falcon1.mp3, falcon2.mp3: autor anonimowy, CC0, https://www.inaturalist.org/observations/188970662
 stream.mp3: potok Bystra w Zakopanem, GirlWithSoundRecorder, CC0, https://freesound.org/s/841365/
+cantans.mp3: Евгений Маринкин, CC BY 4.0, https://www.inaturalist.org/sounds/2092563
+pholidoptera.mp3: Jenn Wren, CC BY 4.0, https://www.inaturalist.org/sounds/813861
 step_grass.mp3: soundandmelodies, CC0, https://freesound.org/s/852318/
 step_forest.mp3: devy32, CC0, https://freesound.org/s/437455/
 step_gravel.mp3: simonjeffery13, CC0, https://freesound.org/s/750797/

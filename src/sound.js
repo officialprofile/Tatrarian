@@ -8,6 +8,7 @@ export const CLIPS = {dunnock: [2, .16], ouzel: [2, .2], pipit: [2, .13], redsta
 export const STEPS = {grass: .19, forest: .09, gravel: .1, scree: .125, rock: .12, snow: .21, ice: .07, wade: .13, floor: .35};
 const SLOT = .6;
 const LOOP = 40;      // seconds of stream.mp3, which runs over by a tenth of a second at both ends
+const SONG = 26;      // the same of the bush-crickets
 
 // Who is heard without being seen: [months, ground in metres, in the forest (1), in the open (0) or both (2), sun (sine of its height), how often, how far away].
 // The animals that are silent in the Tatras nearly all year (bear, lynx, fox, eagle, falcon) are missing here on purpose.
@@ -24,9 +25,19 @@ const HEARD = {
 export const heard = ({month, height, forest, sun}) => Object.entries(HEARD).filter(([, [[from, to], [low, high], cover, [dark, light]]]) =>
   (from <= to ? month >= from && month <= to : month >= from || month <= to) && height >= low && height <= high && (cover === 2 || cover === Number(forest)) && sun >= dark && sun <= light);
 
+const clamp = v => Math.max(0, Math.min(1, v)), fade = (v, from, to) => clamp((to - v) / (to - from));      // 1 up to `from`, 0 at `to`
+// On warm evenings and at night the meadows are full of bush-crickets: a steady choir of Tettigonia cantans, and higher up
+// too the single chirps of Pholidoptera. How loud each kind is, 0-1; months and heights after the records of GBIF in the Tatras.
+export function crickets({month, height, forest, sun, rain, wind, above}) {
+  const calm = fade(sun, -.1, .15) * fade(rain, 0, .3) * fade(wind, 1.3, 1.8) * fade(above, 20, 120) * (forest ? .4 : 1);
+  return {cantans: calm * ({7: .6, 8: 1, 9: .5}[month] || 0) * fade(height, 1100, 1350), pholidoptera: calm * ({7: .5, 8: 1, 9: 1, 10: .5}[month] || 0) * fade(height, 1250, 1550)};
+}
+// Where they sit: [left or right, loudness], and how loud they are together.
+const CHOIR = {cantans: [.021, [[-.6, 1], [.7, .6]]], pholidoptera: [.045, [[.45, 1], [-.75, .4]]]};
+
 export function createSound() {
   let ctx, out, muffle, echoBus, animals, noise, layers, timer = 25, on = false;
-  const rnd = (a, b) => a + Math.random() * (b - a), clamp = v => Math.max(0, Math.min(1, v));
+  const rnd = (a, b) => a + Math.random() * (b - a);
 
   function start() {
     ctx = new AudioContext();
@@ -86,6 +97,27 @@ export function createSound() {
     param.setValueAtTime(from, now);
     param.setTargetAtTime(value, now, time);
     levels.set(param, {value, from, at: now, time});
+  }
+
+  // The same song from several places at once, each at a moment of its own. Loaded on the first warm night.
+  const choirs = {};
+  function choir(kind) {
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(animals);
+    load(kind).then(song => {
+      for (const [pan, loud] of CHOIR[kind][1]) {
+        const src = ctx.createBufferSource(), amp = ctx.createGain(), side = ctx.createStereoPanner();
+        Object.assign(src, {buffer: song, loop: true, loopStart: .1, loopEnd: .1 + SONG});
+        src.playbackRate.value = rnd(.97, 1.03);
+        amp.gain.value = loud;
+        side.pan.value = pan;
+        src.connect(amp).connect(side).connect(gain);
+        src.start(0, rnd(.1, SONG));
+      }
+      levels.set(gain.gain, {value: 0, from: 0, at: 0, time: 1});
+    }, () => {});
+    return gain.gain;
   }
 
   // One gliding tone: the building block of every voice.
@@ -293,6 +325,8 @@ export function createSound() {
       if (env.fire > .02 && Math.random() < dt * 6) for (let i = 0, k = Math.random() < .25 ? 5 : 1; i < k; i++) click({at: i * rnd(.01, .05), f: rnd(1300, 5200), q: 1.6, dur: rnd(.008, .03), gain: env.fire * rnd(.15, .8), pan: rnd(-.25, .25), dry: true});
       level(echoBus.gain, cave ? .9 : env.forest ? .25 : .2 + .5 * high, 1);
       level(animals.gain, cave || env.under ? 0 : env.inside ? .3 : 1);
+      const singing = crickets(env);
+      for (const kind in CHOIR) if (singing[kind] || choirs[kind]) level(choirs[kind] ??= choir(kind), singing[kind] * CHOIR[kind][0] * (.8 + .2 * Math.sin(t * .17)), 2.5);
       if (cave && Math.random() < dt * .55) { const f = rnd(700, 1900), loud = rnd(.015, .07); for (let i = 0, k = Math.random() < .3 ? 2 : 1; i < k; i++) tone({at: i * rnd(.12, .3), f, to: f * rnd(1.25, 1.7), dur: rnd(.03, .07), gain: loud / (1 + i), pan: rnd(-.8, .8), echo: 1}); }
       if ((timer -= dt) < 0) {
         timer = pause(env);

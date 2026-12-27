@@ -29,9 +29,9 @@ const ZOOM = [.55, 14], FOV = [18, 62];
 
 export function createControls(canvas, camera, scene, terrain, flora, buildings, bridges, uniforms, {onStep, onSplash, onStroke}) {
   // body: where you are (scene coordinates); yaw and pitch: where the camera looks.
-  const state = {mode: 'eagle', yaw: 0, pitch: -.15, heading: 0, speed: 0, travel: null, range: 1, zoom: 1, swimming: false, diving: false, under: 0, perched: false, seated: false, errand: null, hold: null, bend: 0, crowd: null, grip: false, inside: null,
+  const state = {mode: 'eagle', yaw: 0, pitch: -.15, heading: 0, speed: 0, travel: null, range: 1, zoom: 1, swimming: false, diving: false, under: 0, perched: false, seated: false, errand: null, hold: null, bend: 0, crowd: null, grip: false, inside: null, asleep: null,
     body: new T.Vector3(), velocity: new T.Vector3()};
-  // inside: the cave or the room one is in (see inside.js); grip: near the mouth of a cave there are chains to hold on to.
+  // inside: the cave or the room one is in (see inside.js); asleep: how one lies in the tent, {feet, turn, middle}; grip: near the mouth of a cave there are chains to hold on to.
   const bodies = {hiker: hiker({...uniforms, indoors: uniforms.within}), eagle: bird('eagle', {...uniforms, indoors: uniforms.within}, {shadow: true})};
   for (const b of Object.values(bodies)) {
     scene.add(b.root);
@@ -93,7 +93,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     state.travel = {t: 0, time, from: state.body.clone(), to, pitch: state.pitch, aim: pitch, mode};
     state.mode = ride;
     state.seated = state.diving = false;
-    state.errand = state.inside = climbing = null;
+    state.errand = state.inside = state.asleep = climbing = null;
     falling = null;
     if (peer) peer.shut = true;
   }
@@ -119,6 +119,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     }
     const floor = above(p.x, -p.z);
     state.seated = state.perched = state.diving = false;
+    state.asleep = null;
     if (mode === 'ghost' || was === 'ghost') view(FOV[1]);
     state.velocity.set(0, 0, 0);
     if (mode === 'ghost') { p.copy(camera.position); state.pitch = camera.rotation.x; state.mode = mode; distance = up = tuck = 0; }
@@ -131,7 +132,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
 
   // Sit down, or get up again. An eagle comes down to stand on the ground, and takes off.
   function sit() {
-    if (state.travel || state.mode === 'ghost' || state.inside && state.mode === 'eagle') return;
+    if (state.travel || state.asleep || state.mode === 'ghost' || state.inside && state.mode === 'eagle') return;
     if (state.mode !== 'eagle') { if (!state.swimming && !falling) state.seated = !state.seated; return; }
     if (state.perched) { state.perched = false; state.velocity.y = 9; return; }
     const spot = landing();
@@ -319,11 +320,12 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     update(dt, {dive: smoothstep(-tilt, .35, .8), climb: clamp(tilt * 2, 0, 1), bank, hover, perch: state.perched ? 1 : 0, rate: .62, glide: .45});
   }
 
-  // Go under, or come up again. Only where the water is deeper than a man.
+  // Go under, or come up again: wherever the water covers a body that lies on the bottom.
+  const SHALLOW = .8;
+  const deep = () => state.mode === 'hiker' && !state.travel && !state.inside && !terrain.frozen && terrain.water(state.body.x, -state.body.z) - flora.solid(state.body.x, -state.body.z) > SHALLOW;
   function dive() {
     if (state.diving) { rising = true; return; }
-    const p = state.body;
-    if (!state.swimming || terrain.water(p.x, -p.z) - ground(p.x, -p.z) < 2) return;
+    if (falling || !deep()) return;
     state.diving = true;
     rising = false;
     plunge = 1.7;
@@ -334,20 +336,21 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const k = WALK.hiker, p = state.body, v = state.velocity, {root, update, own} = bodies.hiker, before = state.heading;
     state.yaw += (held('ArrowRight') - held('ArrowLeft')) * dt * 1.4;
     const forward = held('KeyW', 'ArrowUp', 'touch-forward') - held('KeyS', 'ArrowDown'), side = held('KeyD') - held('KeyA'), lift = held('KeyE', 'Space') - held('KeyQ');
-    if (forward || side || lift) plunge = 0;
-    if (lift < 0 || forward && state.pitch < -.2) rising = false;
+    if ((forward || side || lift) && plunge < 1.1) plunge = 0;
+    if (lift < 0) rising = false;
     const want = new T.Vector3(sin(state.yaw) * cos(state.pitch) * forward + cos(state.yaw) * side, sin(state.pitch) * forward + lift * .8, -cos(state.yaw) * cos(state.pitch) * forward + sin(state.yaw) * side);
     want.multiplyScalar(fast() ? 2.6 : 1.3);
     if (rising) want.y = 1.3;
     if (plunge > 0) { plunge -= dt; want.set(sin(state.yaw) * .7, -1.3, -cos(state.yaw) * .7); }
     v.lerp(want, ease(dt, 2.2));
-    const next = flora.push({x: clamp(p.x + v.x * dt, 50, terrain.width - 50), n: clamp(-p.z - v.z * dt, 50, terrain.depth - 50)}, .45, false, p.y + .3);
-    const surface = terrain.frozen ? -Infinity : terrain.water(next.x, next.n), floor = flora.solid(next.x, next.n), top = surface - k.draft;
-    // The shore stops you under water; where one can stand, one stands up.
-    if (floor - .35 < top) { p.x = next.x; p.z = -next.n; }
-    else if (!(surface > floor)) { state.diving = false; return; }
-    p.y = max(p.y + v.y * dt, min(floor - .35, top));
-    if (p.y >= top - .02 && (v.y > 0 || floor - .35 >= top) && plunge <= 0) {
+    const next = flora.push({x: clamp(p.x + v.x * dt, 50, terrain.width - 50), n: clamp(-p.z - v.z * dt, 50, terrain.depth - 50)}, .45, false, p.y + .1);
+    const surface = terrain.frozen ? -Infinity : terrain.water(next.x, next.n), top = surface - k.draft;
+    // Round a stone that reaches up to the surface; where there is no way on, one stands up.
+    const way = [[next.x, next.n], [next.x, -p.z], [p.x, next.n]].find(q => surface - flora.solid(...q) > .55), shore = !way || surface - ground(next.x, next.n) < .65;
+    if (way) { p.x = way[0]; p.z = -way[1]; }
+    const floor = flora.solid(p.x, -p.z), low = min(floor - .35, top);
+    if (p.y + v.y * dt < low) { v.y = max(v.y, 0); p.y = min(low, p.y + 2 * dt); } else p.y += v.y * dt;
+    if (shore || p.y >= top - .02 && v.y > 0 && plunge <= 0) {
       p.y = max(top, floor);
       state.diving = rising = false;
       onSplash(.35);
@@ -359,6 +362,8 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const rate = dt ? clamp(wrap(state.heading - before) / dt, -3, 3) : 0;
     bank += (rate * .3 - bank) * ease(dt, 5);
     nose += ((state.speed > .25 ? clamp(atan2(v.y, max(flat, .15)), -1.25, 1.25) : 0) - nose) * ease(dt, 3);
+    // The head stays off the bottom.
+    nose = max(nose, atan2(flora.solid(p.x + sin(state.heading), -p.z + cos(state.heading)) + .3 - p.y - MIDDLE, 1));
     wake += (0 - wake) * ease(dt, 3);
     wet = 1;
     // The body turns about its middle.
@@ -367,6 +372,20 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     own.wet.value = wet;
     bodies.hiker.submerge(-1);
     update(dt, {speed: min(state.speed, 1.5), turn: bank, swim: true, height: (x, z) => flora.solid(x, -z)});
+  }
+
+  function sleep(dt) {
+    const {root, own, submerge} = bodies.hiker, {feet, turn, middle} = state.asleep;
+    state.yaw += (held('ArrowRight') - held('ArrowLeft')) * dt * 1.4;
+    state.body.copy(middle);
+    state.velocity.set(0, 0, 0);
+    state.speed = wake = 0;
+    wet += -wet * ease(dt, .12);
+    root.position.copy(feet);
+    root.quaternion.copy(turn);
+    own.wet.value = wet;
+    submerge(-1);
+    bodies.hiker.sleep(dt);
   }
 
   // Turning towards aim takes time, and more of it at speed; one slows down before a sharp turn. Returns the speed for it.
@@ -390,7 +409,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const n = -p.z, before = state.heading, level = terrain.frozen ? -Infinity : terrain.water(p.x, n), swim = state.swimming;
     let want = 0;
     if (forward || side || held('Space') || swim || falling) state.seated = false;
-    if (swim && held('KeyQ')) dive();
+    if (held('KeyQ')) dive();
     // Walk up to something, turn to it and sit down, or stand beside it; any step of your own ends that.
     let errand = state.errand;
     if (errand && (forward || side || held('Space') || swim || falling)) errand = state.errand = null;
@@ -602,7 +621,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const step = max(.3, far / 24);
     for (let t = step; t < far + step; t += step) {
       const q = along(tilt_, min(t, far));
-      if (state.under && ground(q.x, -q.z) > state.under - .6) return max(0, t - step);
+      if (state.under && ground(q.x, -q.z) > state.under - .5) return max(0, t - step);
       const gap = min(.32, .12 + t * .1);
       if (q.y < (everything ? roof(q.x, -q.z, q.y) : (state.under ? ground : terrain.top)(q.x, -q.z)) + gap || everything && buildings.inside(q.x, q.y, -q.z, .3)) return max(0, t - step);
     }
@@ -610,16 +629,16 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
   }
   function follow(dt) {
     const mode = state.travel && state.travel.t > .8 ? state.travel.mode : state.mode, p = state.body, walks = Boolean(WALK[mode]);
-    const wanted = RANGE[state.mode === 'ghost' ? 'ghost' : mode][state.range] * state.zoom * (1 + min(.5, state.speed * (walks ? .012 : .0035)));
+    const wanted = RANGE[state.mode === 'ghost' ? 'ghost' : mode][state.range] * state.zoom * (1 + min(.5, state.speed * (walks ? .012 : .0035))) * (state.asleep ? .75 : 1);
     distance += (wanted - distance) * ease(dt, 3.5);
-    const lift = state.mode === 'ghost' ? 0 : walks ? WALK[mode].up * (state.seated ? .56 : state.swimming ? .85 : 1) : lerp(.75, .4, perch);
+    const lift = state.mode === 'ghost' ? 0 : walks ? WALK[mode].up * (state.asleep ? .15 : state.seated ? .56 : state.diving ? .6 : state.swimming ? .85 : 1) : lerp(.75, .4, perch);
     up += (lift - up) * ease(dt, 4);
     // The eye goes evenly over stones and steps.
     if (walks && !state.travel && !state.swimming && !state.diving && abs(p.y - stand) < 1.5) stand += rise * dt + (p.y - stand - rise * dt) * ease(dt, falling ? 14 : 6);
     else stand = p.y;
     pivot.set(p.x, stand + up, p.z);
     const level = state.diving || state.mode === 'ghost' && !terrain.frozen ? terrain.water(p.x, -p.z) : 0;
-    state.under = pivot.y < level - (state.mode === 'ghost' ? .3 : .5) ? level : 0;
+    state.under = pivot.y < level - (state.diving ? .12 : .3) ? level : 0;
     let orbit = state.pitch, reach = 0;
     if (distance > .05) {
       // Ground in the way: swing the camera up over it rather than through it.
@@ -637,7 +656,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     camera.position.copy(eye);
     // Keep the animal in the picture, unless you deliberately look up.
     camera.rotation.set(min(state.pitch, orbit + .34 + max(0, state.pitch)), -state.yaw, 0, 'YXZ');
-    camera.near = clamp(min(eye.y - floor, reach > .05 ? reach * .5 : 99) * .38, .07, 1.5);
+    camera.near = clamp(min(eye.y - floor, reach > .05 ? reach * .5 : 99, state.under ? state.under - eye.y : 99) * .38, .07, 1.5);
     // Next to a wall the corners of the picture must not cut into it either.
     for (let k = 0; k < 7; k++) {
       camera.updateProjectionMatrix();
@@ -653,6 +672,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     else if (state.mode === 'ghost') { if (!state.travel) moveGhost(dt); }
     else if (state.mode === 'eagle') moveEagle(dt);
     else if (state.inside) moveInside(dt);
+    else if (state.asleep) sleep(dt);
     else if (state.diving) moveDiver(dt);
     else moveWalker(dt, state.mode);
     if (!WALK[state.mode]) { state.swimming = state.diving = false; wake = 0; }
@@ -664,14 +684,14 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
       if (peer.shut && abs(camera.fov - fov) < .1) { view(fov); peer = null; }
     }
     if (state.inside) followInside(dt); else follow(dt);
-    const p = state.body, n = -p.z, floor = above(p.x, n, p.y), light = state.inside ? 0 : terrain.light(p.x, n, p.y) * (p.y - floor < 12 && terrain.canopy(p.x, n) > 5 ? .4 : 1);
+    const p = state.body, n = -p.z, floor = above(p.x, n, p.y), light = state.inside ? 0 : (state.asleep ? .35 : 1) * terrain.light(p.x, n, p.y) * (p.y - floor < 12 && terrain.canopy(p.x, n) > 5 ? .4 : 1);
     for (const [mode, b] of Object.entries(bodies)) {
       b.root.visible = mode === state.mode && camera.position.distanceTo(pivot) > (state.inside ? .55 : .35);
       if (b.root.visible) b.shade(light, camera.position.distanceTo(p));
     }
     uniforms.ripple.value = wake;
     // Plants between the camera and the animal open up around its body.
-    uniforms.peek.value.set(p.x, p.y + PEEK[state.mode][0] * (state.seated ? .55 : 1), p.z, state.inside ? 0 : PEEK[state.mode][1]);
+    uniforms.peek.value.set(p.x, p.y + PEEK[state.mode][0] * (state.asleep ? .3 : state.seated ? .55 : 1), p.z, state.inside ? 0 : PEEK[state.mode][1]);
   }
 
   // Where detail is needed: here, a moment ahead, and at the end of a glide.
@@ -700,5 +720,5 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
   // The middle of the body that is seen, or null.
   const trunk = () => bodies[state.mode]?.root.visible ? {root: bodies[state.mode].root, middle: middle.copy(state.body).setY(state.body.y + PEEK[state.mode][0])} : null;
 
-  return {state, keys, bodies, update, goTo, look, become, dive, focus, outline, trunk};
+  return {state, keys, bodies, update, goTo, look, become, dive, get deep() { return deep(); }, focus, outline, trunk};
 }

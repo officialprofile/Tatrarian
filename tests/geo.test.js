@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {unpackHeight, bilinear, belt, lineDistance, sunDirection, hitTerrain} from '../src/geo.js';
+import {unpackHeight, bilinear, belt, lineDistance, sunDirection, skyTurn, hitTerrain} from '../src/geo.js';
 import {decode, distanceIndex, FAR} from '../src/paths.js';
 import {WEATHER, createWeather, preset, tatraTime} from '../src/weather.js';
 import {MONTHS} from '../src/season.js';
@@ -20,7 +20,7 @@ import {createGround} from '../src/ground.js';
 import {sharpen} from '../src/detail.js';
 import {SPEC, shaping} from '../src/quadruped.js';
 import {finish} from '../src/creature.js';
-import {CLIPS, STEPS, heard} from '../src/sound.js';
+import {CLIPS, STEPS, crickets, heard} from '../src/sound.js';
 import {createNotice, whereabouts} from '../src/notice.js';
 
 test('height unpacking undoes the two-way differences', () => {
@@ -55,6 +55,21 @@ test('the sun sets when it does in Zakopane', () => {
     for (const h of [sunrise, sunset]) assert.ok(Math.abs(sunDirection(h, month)[1] + .0145) < .035, `month ${month}, ${h}`);
     assert.ok(sunDirection(sunset - .5, month)[1] > 0 && sunDirection(sunset + .5, month)[1] < 0);
   }
+});
+
+test('stars stand where they do over the Tatras', () => {
+  // Altitude and azimuth from the south, west positive, of a star at right ascension ra (hours) and declination dec (degrees).
+  const seen = (hour, month, ra, dec) => {
+    const m = skyTurn(hour, month), a = ra * Math.PI / 12, d = dec * Math.PI / 180, v = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
+    const [e, up, s] = [0, 3, 6].map(i => m[i] * v[0] + m[i + 1] * v[1] + m[i + 2] * v[2]);
+    return [Math.asin(up) * 180 / Math.PI, Math.atan2(-e, s) * 180 / Math.PI];
+  };
+  for (const [h, m] of [[0, 1], [22, 4], [3, 9]]) { const [up, side] = seen(h, m, 2.53, 89.26); assert.ok(Math.abs(up - 49.2) < .8 && Math.abs(side) > 178, 'Polaris over the north'); }
+  // The sun among the stars is the sun of the dome: at the June solstice at 6 h, +23.4.
+  const [e, up, north] = sunDirection(15, 6), [alt, side] = seen(15, 6, 5.6, 23.3);
+  assert.ok(Math.abs(alt - Math.asin(up) * 180 / Math.PI) < 1.5 && Math.abs(side - Math.atan2(-e, -north) * 180 / Math.PI) < 2.5, `${alt} ${side}`);
+  assert.ok(seen(23.5, 7, 18.62, 38.78)[0] > 75, 'Vega high on a July night');
+  assert.ok(seen(23, 1, 5.6, -1)[0] > 30 && seen(23, 7, 5.6, -1)[0] < 0, 'Orion belongs to winter');
 });
 
 test('a ray finds the ground', () => {
@@ -197,7 +212,14 @@ test('every recorded voice is there and its author is named', () => {
     assert.ok(existsSync(new URL(`${kind}${k}.mp3`, at)), `${kind}${k}`);
     assert.ok(credits.includes(`${kind}${k}.mp3`), `author of ${kind}${k}`);
   }
-  for (const file of ['stream', ...Object.keys(STEPS).map(ground => `step_${ground}`)]) assert.ok(existsSync(new URL(`${file}.mp3`, at)) && credits.includes(`${file}.mp3`), file);
+  for (const file of ['stream', 'cantans', 'pholidoptera', ...Object.keys(STEPS).map(ground => `step_${ground}`)]) assert.ok(existsSync(new URL(`${file}.mp3`, at)) && credits.includes(`${file}.mp3`), file);
+});
+
+test('bush-crickets sing on summer nights below the high mountains', () => {
+  const at = more => crickets({month: 8, height: 950, forest: false, sun: -.4, rain: 0, wind: 1, above: 0, ...more});
+  assert.deepEqual(at({}), {cantans: 1, pholidoptera: 1});
+  assert.ok(at({height: 1400}).cantans === 0 && at({height: 1400}).pholidoptera > 0);
+  for (const quiet of [{month: 1}, {month: 5}, {sun: .5}, {rain: 1}, {height: 1700}, {above: 300}]) assert.deepEqual(at(quiet), {cantans: 0, pholidoptera: 0}, JSON.stringify(quiet));
 });
 
 test('animals are heard where and when they call in the Tatras', () => {

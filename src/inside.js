@@ -6,7 +6,7 @@ const REACH = {cave: 3.4, house: 2.6};
 
 // curtain: a black sheet that covers the moment of passing.
 export function createInside({scene, camera, terrain, uniforms, caves, rooms, buildings, controls, camp, curtain}) {
-  const s = controls.state, {within, camp: bare, skyColor, sunColor} = uniforms, glow = [0, 0];
+  const s = controls.state, {within, camp: bare, skyColor, sunColor, night} = uniforms, glow = [0, 0];
   let here = null, deep = false, busy = false, lent = false, target = null, clock = 0;
   const wrap = a => Math.atan2(sin(a), cos(a)), frame = () => new Promise(r => requestAnimationFrame(r)), pause = ms => new Promise(r => setTimeout(r, ms));
 
@@ -52,7 +52,7 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
     s.pitch = -.06;
     s.speed = 0;
     s.seated = s.diving = s.swimming = false;
-    s.errand = null;
+    s.errand = s.asleep = null;
   }
   async function pass(change) {
     if (busy) return;
@@ -93,6 +93,13 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
     stand(x, y, n, yaw);
     arrive({kind: 'house', room, house, space: room});
   }
+  function toTent() {
+    const bed = camp.lie();
+    stand(bed.middle.x, bed.middle.y, -bed.middle.z, bed.yaw);
+    s.pitch = -.5;
+    s.asleep = bed;
+    arrive({kind: 'tent', out: bed.out});
+  }
   async function toMap(x, n, yaw) {
     await land(x, n);
     stand(x, terrain.top(x, n), n, yaw);
@@ -101,11 +108,13 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
   const outside = m => toMap(m.x + sin(m.yaw) * 2.1, m.n + cos(m.yaw) * 2.1, m.yaw);
 
   function enter(t) {
+    if (t.kind === 'tent') return pass(toTent);
     if (t.kind === 'cave') return pass(() => toCave(t.mouth.cave, t.mouth.k));
     return pass(() => toHouse(t.house));
   }
   // Out through door d of the cave, or the nearest one.
   function leave(d) {
+    if (here.kind === 'tent') { const {out} = here; return pass(() => toMap(...out)); }
     if (here.kind === 'house') { const {house} = here; return pass(() => toMap(...rooms.step(house))); }
     const {cave} = here;
     d ??= exit(cave);
@@ -131,6 +140,8 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
     }
     const house = buildings.door(x, n, REACH.house);
     if (house && (!best || house.d < best.d)) best = {kind: 'house', house, d: house.d};
+    const tent = camp.entrance(x, n);
+    if (tent && (!best || tent < best.d)) best = {kind: 'tent', d: tent};
     return best;
   }
 
@@ -138,7 +149,7 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
     // First the world outside, unless one is too deep in to see it, then, over it, the cave or the room: a hill
     // or a tree that reaches into it does not show, and each has a range of depth that suits it.
     draw(renderer) {
-      if (!here) return renderer.render(scene, camera);
+      if (!this.shut) return renderer.render(scene, camera);
       const {near, far} = camera, look = (layer, from, to) => { camera.layers.set(layer); camera.near = from; camera.far = to; camera.updateProjectionMatrix(); renderer.render(scene, camera); };
       if (!deep) { look(0, .6, far); renderer.autoClear = false; renderer.clearDepth(); }
       look(INSIDE, .05, 400);
@@ -148,6 +159,8 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
       camera.updateProjectionMatrix();
     },
     get here() { return here; },
+    // The same, unless it is the tent, from where one sees and hears the world outside.
+    get shut() { return here?.kind === 'tent' ? null : here; },
     get busy() { return busy; },
     // Whether something can be entered or left here, for the button.
     get choice() { return here ? 'out' : target ? 'in' : null; },
@@ -169,7 +182,7 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
     call(house) { return pass(() => toHouse(house)); },
     // Close to the mouth of a cave, seen from outside.
     update(dt, eye) {
-      if (here && !s.inside && !busy) arrive(null);           // flew away
+      if (here && !s.inside && !s.asleep && !busy) arrive(null);           // flew away
       const x = s.body.x, n = -s.body.z, walks = s.mode === 'hiker' && !s.travel;
       deep = false;
       if (here?.kind === 'cave') {
@@ -181,6 +194,12 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
         const sky = skyColor.value, sun = sunColor.value, w = within.value, k = min(1, dt * 4), aim = ['r', 'g', 'b'].map((c, i) => (sky[c] * .9 + sun[c] * .16) * glow[0] + [1, .72, .42][i] * glow[1] * .8 + .006 + (camp.torch ? [.13, .122, .11][i] : 0));
         w.set(w.x + (aim[0] - w.x) * k, w.y + (aim[1] - w.y) * k, w.z + (aim[2] - w.z) * k, 1);
         if (!busy) for (const d of cave.exits) if ((p[0] - d.x) * d.s + (p[2] - d.n) * d.c > -.15 && hypot(p[0] - d.x, p[2] - d.n) < d.half + 1.2 && Math.abs(p[1] - d.y) < 3) { leave(d); break; }
+      } else if (here?.kind === 'tent') {
+        // Daylight through orange cloth, a lantern at night.
+        const sky = skyColor.value, sun = sunColor.value, lit = night.value;
+        within.value.set(sky.r * .75 + sun.r * .13 + .3 * lit, sky.g * .55 + sun.g * .08 + .17 * lit, sky.b * .4 + sun.b * .04 + .07 * lit, 1);
+        // Any step wakes one up.
+        if (!busy && (!camp.places.tent || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'Space', 'touch-forward'].some(k => controls.keys.has(k)))) leave();
       } else if (here?.kind === 'house') {
         const {room} = here;
         rooms.update(dt, eye, s.body);
