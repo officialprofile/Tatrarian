@@ -39,6 +39,34 @@ function picture(draw, seed) {
   return t;
 }
 
+function oval(g, x, y, a, l, wide, bright, second, rnd) {
+  g.save();
+  g.translate(x + sin(a) * l * .5, y + cos(a) * l * .5);
+  g.rotate(-a);
+  g.fillStyle = `rgb(${bright * 255 | 0},${second * 255 | 0},${rnd(256) | 0})`;
+  g.beginPath();
+  g.ellipse(0, 0, l * wide, l * .52, 0, 0, 7);
+  g.fill();
+  g.restore();
+}
+function bough(g, line, rnd, leaves) {
+  const twigs = [], branch = (x, y, a, l, w, deep) => {
+    const ex = x + sin(a) * l, ey = y + cos(a) * l;
+    line(x, y, ex, ey, w, w * .45, rnd(.4, .75), 1, rnd(-.06, .06));
+    for (let t = .22; t < 1; t += deep ? .13 : .2) {
+      const side = rnd() < .5 ? -1 : 1, px = x + sin(a) * l * t, py = y + cos(a) * l * t;
+      if (deep) branch(px, py, a + side * rnd(.45, .95), l * rnd(.32, .55) * (1.25 - t * .6), w * .5, deep - 1);
+      else twigs.push([px, py, a + side * rnd(.4, 1.1)]);
+    }
+    twigs.push([ex, ey, a]);
+  };
+  for (const [a, l] of [[-.75, .55], [.72, .56], [-.32, .74], [.3, .72], [0, .82]]) branch(SIZE / 2, 0, a, SIZE * l, 6, 2);
+  for (const [x, y, a] of twigs) {
+    if (leaves) for (let k = 0; k < 2; k++) oval(g, x + rnd(-9, 9), y + rnd(-9, 9), a + rnd(-.7, .7), rnd(24, 38), .32, rnd(.4, 1), 0, rnd);
+    else line(x, y, x + sin(a) * rnd(12, 30), y + cos(a) * rnd(12, 30), 1.7, .9, rnd(.45, .8), 1);
+  }
+}
+
 // A twig with needles on both sides; long needles at its tip point forward.
 function twig(line, rnd, x, y, angle, length, needle, step, width) {
   const dx = sin(angle), dy = cos(angle);
@@ -85,6 +113,25 @@ export const TWIGS = {
     line(c, 0, c, 130, 8, 6, .3, 1);
     brush(c, 90, rnd(-.06, .06), 325);
   }, 23),
+  // Limba: tufts of soft needles close together on upturned shoots.
+  limba: () => picture((g, line, rnd) => {
+    const c = SIZE / 2;
+    const brush = (x, y, a, l) => {
+      line(x, y, x + sin(a) * l, y + cos(a) * l, 5, 2.5, .34, 1);
+      for (let t = l * .1; t < l; t += 2) {
+        const spread = (1 - t / l) * .55 + .35;
+        for (const side of [-1, 1]) {
+          const b = a + side * spread * rnd(.35, 1.35), n = rnd(36, 58) * (.7 + .3 * t / l);
+          line(x + sin(a) * t, y + cos(a) * t, x + sin(a) * t + sin(b) * n, y + cos(a) * t + cos(b) * n, 1.9, .9, rnd(.4, 1) * (.7 + .3 * t / l), 0, side * rnd(-.02, .1));
+        }
+      }
+    };
+    line(c, 0, c, SIZE * .6, 8, 4, .3, 1);
+    for (const [t, a, l] of [[.02, -1.1, 190], [.03, 1.1, 190], [.12, -.95, 190], [.14, .9, 195], [.3, -.75, 175], [.32, .7, 170], [.5, -.5, 155], [.5, .45, 165], [.55, 0, 200], [.18, -.3, 170], [.2, .3, 170], [.36, 0, 150]]) brush(c, SIZE * t, a + rnd(-.1, .1), l);
+  }, 23),
+  // A spray of a broad-leaved tree, and the same without its leaves.
+  broad: () => picture((g, line, rnd) => bough(g, line, rnd, true), 37),
+  bare: () => picture((g, line, rnd) => bough(g, line, rnd, false), 37),
   // Bilberry and other low shrubs: thin stems with small oval leaves.
   leaves: () => picture((g, line, rnd) => {
     const c = SIZE / 2, leaf = (x, y, a, l) => {
@@ -170,6 +217,36 @@ export function spruce(tiers, per, parts, rnd) {
     }
   }
   return c.done();
+}
+
+// The crown of a limba or a broad-leaved tree: cards on an egg of radius 1, from its base (y = 0) to its top (y = 1).
+// position: middle of a card in the crown, corner: from there to its corner, in sizes of a card. Trunk and boughs come first:
+// their position is (direction, share of the height), corner.x: how far they reach into the crown.
+export function crown(count, boughs, rnd) {
+  const c = new Cards(), corner = [], put = (p, o, n, uv, leaf) => { c.corner(p, n, uv, leaf); corner.push(...o); }, sides = 6;
+  // Trunk: position (x, z of the rim), y share of the way to the top; leaf 0.
+  for (let r = 0; r < 3; r++) for (let i = 0; i < sides; i++) {
+    const q = (u, v) => { const a = u / sides * PI * 2; return [[sin(a), [0, .08, .45, .9][v], cos(a)], [[1.5, 1, .7, .16][v], 0, 0], [sin(a), 0, cos(a)]]; }, k = [q(i, r), q(i + 1, r), q(i, r + 1), q(i + 1, r + 1)];
+    for (const m of [0, 1, 2, 2, 1, 3]) put(k[m][0], k[m][1], k[m][2], [0, 0], 0);
+  }
+  // Boughs: thin triangles from the trunk into the crown; leaf .5.
+  for (let i = 0; i < boughs; i++) {
+    const a = i * 2.39996, y = .05 + .6 * i / boughs, end = [sin(a) * .72, y + .24, cos(a) * .72], s = [cos(a), 0, -sin(a)], n = [sin(a), .4, cos(a)];
+    for (const [p, w] of [[[0, y - .1, 0], 1], [[0, y - .1, 0], -1], [end, 0]]) put(p, [s[0] * w, 0, s[2] * w], n, [0, 0], .5);
+  }
+  for (let i = 0; i < count; i++) {
+    // Evenly over the egg, a few of them inside.
+    const h = 1 - 1.86 * (i + .5) / count, a = i * 2.39996 + rnd(i, 1) * .7, deep = i % 5 ? .84 + .16 * rnd(i, 4) : .5, r = Math.sqrt(Math.max(0, 1 - h * h)) * deep;
+    const middle = [sin(a) * r, .5 + .5 * h * deep, cos(a) * r], out = [sin(a) * Math.max(.25, r), h * .75 + .28, cos(a) * Math.max(.25, r)], m = hypot(...out), d = out.map(v => v / m), roll = rnd(i, 3) * PI;
+    const u = Math.abs(d[1]) > .95 ? [1, 0, 0] : [d[2] / hypot(d[0], d[2]), 0, -d[0] / hypot(d[0], d[2])], w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    const s = u.map((v, k) => v * cos(roll) + w[k] * sin(roll)), size = .8 + .4 * rnd(i, 2);
+    const p = (e, t) => s.map((v, k) => (v * e * .5 + d[k] * (t - .55)) * size), n = e => { const v = [d[0] + s[0] * e * .35, d[1] + .25, d[2] + s[2] * e * .35], q = hypot(...v); return v.map(x => x / q); };
+    const q = [[-1, 0], [1, 0], [-1, 1], [1, 1]];
+    for (const k of [0, 1, 2, 2, 1, 3]) put(middle, p(...q[k]), n(q[k][0]), [(q[k][0] + 1) / 2, q[k][1]], 1);
+  }
+  const g = c.done();
+  g.setAttribute('corner', new T.Float32BufferAttribute(corner, 3));
+  return g;
 }
 
 // A low bush of radius and height about 1: twigs standing out of a dark dome.

@@ -8,7 +8,9 @@ $PY fetch_pl.py
 $PY fetch_sk.py
 $PY fetch_osm.py
 $PY fetch_canopy.py
+$PY fetch_leaves.py
 $PY build.py
+$PY leaves.py
 $PY lakes.py
 $PY caves.py
 $PY detail.py

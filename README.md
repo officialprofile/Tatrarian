@@ -32,7 +32,7 @@ Trzy tryby: turysta (na ziemi, w wodzie i pod nią, w jaskiniach i budynkach), o
 | dwa kliknięcia | opis miejsca, zwierzęcia, rośliny lub rzeczy na dnie jeziora |
 | `Z` | zen: sam widok, bez paneli; `Esc` przywraca panele (tylko z klawiatury) |
 
-Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać, czy kolory zanikają już z daleka, dopiero z bliska, czy wcale; oko obok zabiera kolory, ścieżki zostają. „Atlas” zbiera 84 gatunki roślin i zwierząt Tatr: „Tu i teraz” pokazuje te, które żyją na tej wysokości w wybranym miesiącu, a karta gatunku mówi, na jakiej wysokości i kiedy go szukać. Przycisk „Pokaż” na karcie prowadzi turystę do gatunków, które są w krajobrazie. Po przyjściu w nowe miejsce jego nazwa pokazuje się na chwilę u góry. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Kropla obok wypuszcza wodę ze wszystkich jezior i rzek: poziom opada, po dnie można chodzić, a drugie kliknięcie wodę przywraca. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Kliknięcie głośnika wycisza dźwięk, suwak ustawia głośność. Ptaki i ssaki odzywają się rzadko i z daleka, każdy gatunek w swoim piętrze, miesiącu i porze dnia; we wrześniu i październiku słychać rykowisko. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
+Wyszukiwarka i opis miejsca to jeden panel; podróż zaczyna dopiero przycisk „Przenieś”. Kliknięcie zdjęcia powiększa je; strzałki prowadzą do kolejnych zdjęć z artykułu o tym miejscu w polskiej Wikipedii, jeśli są. „Miejsca” otwierają wybór rodzajów miejsc i ich liczby, a oko obok chowa wszystkie naraz. „Szlaki” pozwalają wybrać, czy kolory zanikają już z daleka, dopiero z bliska, czy wcale; oko obok zabiera kolory, ścieżki zostają. „Atlas” zbiera 86 gatunków roślin i zwierząt Tatr: „Tu i teraz” pokazuje te, które żyją na tej wysokości w wybranym miesiącu, a karta gatunku mówi, na jakiej wysokości i kiedy go szukać. Przycisk „Pokaż” na karcie prowadzi turystę do gatunku; obraz wraca do zwykłego widoku, gdy turysta ruszy. Po przyjściu w nowe miejsce jego nazwa pokazuje się na chwilę u góry. „Teraz w Tatrach” ustawia obecny miesiąc, godzinę i pogodę. Kropla obok wypuszcza wodę ze wszystkich jezior i rzek: poziom opada, po dnie można chodzić, a drugie kliknięcie wodę przywraca. Przycisk w środku zegara zatrzymuje i puszcza czas razem z pogodą. Kliknięcie głośnika wycisza dźwięk, suwak ustawia głośność. Ptaki i ssaki odzywają się rzadko i z daleka, każdy gatunek w swoim piętrze, miesiącu i porze dnia; we wrześniu i październiku słychać rykowisko. Dźwięk jest włączony od początku, ale przeglądarki pozwalają mu zabrzmieć dopiero po pierwszym kliknięciu lub naciśnięciu klawisza.
 
 Turysta może o każdej porze rozpalić ognisko, rozbić namiot i zapalić czołówkę, a przy ognisku upiec kiełbasę. Zwierzęta nie uciekają; ciekawsze same podchodzą, a po chwili bez głaskania odchodzą.
 
@@ -44,6 +44,7 @@ Miesiąc decyduje, czy opady to deszcz, czy śnieg. Zmienia też wysokość śni
 
 - Teren: GUGiK, numeryczny model terenu; ÚGKK SR, DMR 5.0 (CC BY 4.0), przeliczone na siatkę 5 m, w skalistych partiach 2,5 m
 - Wysokość drzew: High Resolution Canopy Height Maps, Meta i World Resources Institute (CC BY 4.0)
+- Rodzaj drzew (iglaste, liściaste, modrzew): zdjęcia satelitów Copernicus Sentinel-2 z wiosny, lata i jesieni, z archiwum Element 84 na AWS
 - Nazwy, szlaki, drogi, koleje linowe, wody, pokrycie, budynki: © autorzy OpenStreetMap (ODbL)
 - Opisy miejsc, głębokości stawów, wymiary jaskiń: Wikipedia (CC BY-SA 4.0)
 - Atlas roślin i zwierząt: opisy na podstawie polskiej Wikipedii (CC BY-SA 4.0), zakresy wysokości z obserwacji zebranych przez GBIF.org
@@ -51,7 +52,7 @@ Miesiąc decyduje, czy opady to deszcz, czy śnieg. Zmienia też wysokość śni
 - Głosy zwierząt, kroki i szum potoku (Bystra w Zakopanem): nagrania z Freesound, iNaturalist, xeno-canto i Wikimedia Commons; autorzy i licencje (CC0, CC BY, CC BY-SA, domena publiczna) w [public/voices/autorzy.txt](public/voices/autorzy.txt). Pozostałe dźwięki są syntezowane
 - Obecna pogoda: Open-Meteo (CC BY 4.0)
 
-Drzewa stoją tam, gdzie wskazuje mapa koron, ale pojedyncze drzewa, kwiaty, głazy i wygląd budynków są wygenerowane.
+Drzewa stoją tam, gdzie wskazuje mapa koron, a z map satelitarnych wynika, czy są iglaste, liściaste, czy to modrzewie. Gatunek pojedynczego drzewa jest dobrany do wysokości, stoku, bliskości potoku i strony Tatr według obserwacji z GBIF. Kwiaty, głazy i wygląd budynków są wygenerowane.
 Tory lawin wynikają z nachylenia stoków w modelu terenu; to ilustracja, nie ocena zagrożenia lawinowego.
 Przebieg kolei linowych i większość słupów pochodzą z OpenStreetMap; wysokość słupów, zwis lin i wygląd wagoników są obliczone.
 Krzyże, kapliczki, wieże, maszty i skocznie stoją tam, gdzie wskazuje OpenStreetMap; ich kształt jest uproszczony.

@@ -136,10 +136,10 @@ const fragmentShader = `
     // Close up the painted line narrows to a trodden path, with worn paint of its colour if that is to stay; far off it is the map colour.
     // Without the colours only the trodden path itself is left.
     float drawn = smoothstep(60., 450., d);
-    // Metres from the middle of the trail; from afar the line is equally wide everywhere on the screen, with a pale rim.
-    float off = (1. - trail.a) * reach, broad = clamp(d * .0022, 1.5, 45.), soft = max(fwidth(off), .2 * broad) * .6;
-    float line = smoothstep(broad * 1.45 + soft, broad * 1.45 - soft, off);
-    trail.rgb = mix(vec3(.905, .88, .807), trail.rgb, smoothstep(broad + soft, broad - soft, off));
+    // Metres from the middle of the trail; from afar the line is equally wide everywhere on the screen. Where the texture
+    // knows of no trail (alpha 0) nothing is drawn, however wide the line: after a fast flight a tile may still be painted for close by.
+    float off = (1. - trail.a) * reach, broad = clamp(d * .0021, 1.5, 45.), soft = max(fwidth(off), .3 * broad) * .7;
+    float line = smoothstep(broad + soft, broad - soft, off) * smoothstep(.02, .12, trail.a) * mix(1., .62, trailsOn);
     vec4 gravel = texture2D(grain, p.xz / 9.);
     float worn = smoothstep(.4, .66, texture2D(grain, p.xz / 3.1).a * .6 + gravel.a * .4);
     // trailsNear: 0 the colour fades from afar, 1 only a few steps away, 2 never.
@@ -215,14 +215,14 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
   const {cell, chunk, nx, ny, coarse} = meta;
   const size = chunk * cell, width = nx * size, depth = ny * size, side = chunk + 3;
   const bw = nx * chunk / coarse + 1, bh = ny * chunk / coarse + 1;
-  const [bHeight, bCover, beds, lakeList] = await Promise.all([bytes(base + 'base.h.gz'), bytes(base + 'base.c.gz'), bytes(base + 'lakes.gz'), fetch(base + 'lakes.json').then(r => r.json())]);
+  const [bHeight, bCover, bLeaves, beds, lakeList] = await Promise.all([bytes(base + 'base.h.gz'), bytes(base + 'base.c.gz'), bytes(base + 'leaves.gz'), bytes(base + 'lakes.gz'), fetch(base + 'lakes.json').then(r => r.json())]);
   // Mountain lakes with the depth of every cell.
   let at = 0;
   for (const l of lakeList) {
     const n = l.w * l.h * 2;
     l.bed = unpackHeight(beds.slice(at, at += n), l.w);
   }
-  const overview = {height: unpackHeight(bHeight, bw), cover: new Uint8Array(bCover), w: bw, h: bh};
+  const overview = {height: unpackHeight(bHeight, bw), cover: new Uint8Array(bCover), leaves: new Uint8Array(bLeaves), w: bw, h: bh};
   const land = createGround(meta, overview, lakeList), {tiles, height, level, ground, basin} = land, loading = new Set();
   overview.level = flood(overview.height, overview.cover, bw, k => basin(k % bw * coarse, (k / bw | 0) * coarse));
   let far = 1;
@@ -503,7 +503,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
     // 0 in the shadow of a mountain, 1 in the sun, at height y.
     light: (x, n, y) => 1 - T.MathUtils.smoothstep(edge[Math.min(sh - 1, Math.round(n / spacing)) * sw + Math.min(sw - 1, Math.round(x / spacing))] - y, 1, 22),
     canopy: (x, n) => (ground(x, n) & 7) === 7 ? 0 : (ground(x, n) >> 3) * 2,
-    ground, fine: land.fine, detail: land.detail,
+    ground, leaves: land.leaves, fine: land.fine, detail: land.detail,
     set reach(v) { far = v; },
     ready: () => !busy && !loading.size && !asked.size && chunks.every(c => c.step)};
   return api;

@@ -3,6 +3,7 @@
 // and the app asks the same ones what stands in the way.
 import {noise, random} from './lattice.js';
 import {BUILT} from './ground.js';
+import {CONES, CROWNS, TREES, which} from './trees.js';
 
 const smoothstep = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -33,8 +34,8 @@ export function createGrowth(terrain, {trail, street, stream}, snowLine, flowers
   const tended = (x, n) => street(x, n) < 11 && height(x, n) < 1000;
 
   // ---- trees: one lattice, so near and far levels show the very same trees ----
-  const GAP = 160 / 32;
-  function tree(I, J) {
+  const GAP = 160 / 32, ROOM = {beech: .4, sycamore: .4, alder: .2}, LEAFY = CROWNS.filter(k => TREES[k].shape === 'leafy');
+  const tree = remember((I, J) => {
     const a = random(I, J), b = random(J + 911, I - 17), x = (I + .1 + a * .8) * GAP, n = (J + .1 + b * .8) * GAP;
     const g = ground(x, n), cls = g & 7, tall = (g >> 3) * 2, c = random(I + 57, J + 31);
     if (cls === 7 || cls === 6 && tall < 5) return null;
@@ -46,14 +47,19 @@ export function createGrowth(terrain, {trail, street, stream}, snowLine, flowers
     size = Math.min(34, size);
     // Paths stay open below the branches; roots need soil, not water or a boulder.
     if (size < 1.2 || trail(x, n) < 1 + size * .11 || stream(x, n) < .6 + size * .03 || water(x, n) > height(x, n) - .2 || onStone(x, n, .3 + size * .03)) return null;
-    return {x, n, size, seed: c * .37 + a * .63};
-  }
-  const wood = (cells, stride) => (i, j, size) => {
+    const [sx, sn] = steep(x, n), p = random(I - 71, J + 5), q = random(J * 3 + 7, I - 29), leaves = terrain.leaves(x, n);
+    const kind = which({x, n, h: height(x, n), size, slope: Math.hypot(sx, sn), stream: stream(x, n), leaves, lucky: k => 2 * noise(x + k * 977, n, 70)}, p, q), {most, wide} = TREES[kind];
+    // Broad crowns need more room.
+    if (kind in ROOM && random(I + 13, J * 7) < ROOM[kind] && tall > 9) return null;
+    return {x, n, size: Math.min(size, most || size), seed: c * .37 + a * .63, kind, wide: wide && wide * (.85 + .4 * q)};
+  });
+  // look: turn; for a cone its number in CONES, for a crown its radius / height and its number in CROWNS.
+  const wood = (cells, stride, names, wanted = names) => (i, j) => {
     const o = buffers(cells);
     for (let v = 0; v < cells; v++) {
       for (let u = 0; u < cells; u++) {
-        const t = tree((i * cells + u) * stride, (j * cells + v) * stride);
-        if (t) put(o, t.x, height(t.x, t.n) - .4, t.n, t.size, t.seed * 40, 0, 0, t.seed);
+        const t = tree((i * cells + u) * stride, (j * cells + v) * stride), k = t ? names.indexOf(t.kind) : -1;
+        if (k >= 0 && wanted.includes(t.kind)) put(o, t.x, height(t.x, t.n) - .4, t.n, t.size, t.seed * 40, t.wide || k, t.wide ? k : 0, t.seed);
       }
     }
     return o;
@@ -177,6 +183,16 @@ export function createGrowth(terrain, {trail, street, stream}, snowLine, flowers
     return wood ? cls < 4 && drift > .42 && h > 850 && c < .8 && .26 + .16 * b : cls < 4 && h > 1350 && h < 1950 && drift > .57 && c < .8 && .16 + .1 * b;
   };
 
+  // Whether a bilberry bush stands within a step of (x, n).
+  function berry(x, n) {
+    const gap = 32 / 36, I = Math.floor(x / gap), J = Math.floor(n / gap);
+    for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) {
+      const px = (i + random(i, j + 3)) * gap, pn = (j + random(j, i + 9)) * gap, g = ground(px, pn);
+      if (Math.hypot(px - x, pn - n) < .5 && berries(g & 7, (g >> 3) > 1 || (g & 7) === 1, height(px, pn), random(j, i + 9), random(i + 2, j + 6), px, pn)) return true;
+    }
+    return false;
+  }
+
   // ---- flowers ----
   function habitat(x, n) {
     const g = ground(x, n), cls = g & 7, tall = (g >> 3) * 2;
@@ -209,8 +225,10 @@ export function createGrowth(terrain, {trail, street, stream}, snowLine, flowers
 
   // Every kind of patch: its size in metres and what it holds in square (i, j).
   const each = (names, size, make) => Object.fromEntries(names.map(k => [k, {size, fill: make(k)}]));
-  return {GAP, PEBBLE, BOULDER, CRAG, WEEDS, tree, shrubAt, pebble, boulder, crag, dome, around, weed, flower, kinds, patches: {
-    trees: {size: 40, fill: wood(8, 1)}, grove: {size: 80, fill: wood(16, 1)}, forest: {size: 160, fill: wood(32, 1)}, woods: {size: 640, fill: wood(64, 2)},
+  return {GAP, PEBBLE, BOULDER, CRAG, WEEDS, tree, shrubAt, pebble, boulder, crag, dome, around, weed, berry, flower, kinds, patches: {
+    trees: {size: 40, fill: wood(8, 1, CONES)}, grove: {size: 80, fill: wood(16, 1, CONES)}, forest: {size: 160, fill: wood(32, 1, CONES)}, woods: {size: 640, fill: wood(64, 2, CONES)},
+    crowns: {size: 40, fill: wood(8, 1, CROWNS, LEAFY)}, copse: {size: 80, fill: wood(16, 1, CROWNS, LEAFY)}, limbas: {size: 40, fill: wood(8, 1, CROWNS, ['limba'])}, stand: {size: 80, fill: wood(16, 1, CROWNS, ['limba'])},
+    foliage: {size: 160, fill: wood(32, 1, CROWNS)}, canopies: {size: 640, fill: wood(64, 2, CROWNS)},
     pines: {size: 80, fill: pine(32, 2.5, 1)}, scrub: {size: 320, fill: pine(56, 320 / 56, 2.1)},
     pebbles: {size: 40, fill: scatter(26, pebble)}, boulders: {size: 160, fill: scatter(24, boulder)}, crags: {size: 640, fill: scatter(40, crag)},
     grass: {size: 32, fill: low(58, 32 / 58, grass)}, turf: {size: 16, fill: low(44, 16 / 44, grass)}, berries: {size: 32, fill: low(36, 32 / 36, berries)},

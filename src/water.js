@@ -94,7 +94,11 @@ export const WATER = `
     float through = exp(-max(depth, 0.) * .62 / max(view.y, .25));
     vec3 deep = mix(vec3(.018, .115, .10), vec3(.006, .045, .06), smoothstep(.8, 7., depth)) * (sunColor * .55 * lit + ambient() * 1.1);
     float shine = mix(700., 130., smoothstep(20., 500., d));
-    vec3 glint = sunColor * lit * pow(max(dot(normalize(out_), sunDir), 0.), shine) * shine * .012;
+    // Close by the waves break up the sun themselves. Further away they are finer than a pixel: sparks, and in the end a pale sheen.
+    vec2 turned = mat2(.81, .59, -.59, .81) * q;
+    float spark = smoothstep(.3, .42, texture2D(grain, turned / 23. + breeze * .02).b * texture2D(grain, q.yx / 8.1 - breeze * .04).r) * smoothstep(.3, .7, texture2D(grain, turned.yx / 61. + breeze * .01).r + .15);
+    float broken = mix(1., mix(.06 + .7 * spark, .05, smoothstep(500., 1500., d)), smoothstep(40., 200., d));
+    vec3 glint = sunColor * lit * pow(max(dot(normalize(out_), sunDir), 0.), shine) * shine * .012 * broken;
     float alpha = 1. - through * (1. - fresnel);
     vec3 color = mix(deep * (1. - through), seen, fresnel) + glint;
     // Lapping foam along the shore.
@@ -245,7 +249,9 @@ const streamFragment = `${LIGHT} ${AIR} ${WATER} ${SLIDING}
       water += vec3(.03, .12, .1) * crest * (sunColor * lit * (.35 + .8 * pow(max(dot(-view, sunDir), 0.), 2.)) + ambient() * .4);
     #endif
     vec3 color = mix(water, seen, fresnel);
-    color += sunColor * lit * pow(max(dot(normalize(out_), sunDir), 0.), 90.) * .9;
+    // From afar the ripples are finer than a pixel: they scatter the sun, so that a whole reach never flashes white.
+    float scatter = smoothstep(40., 400., d);
+    color += sunColor * lit * pow(max(dot(normalize(out_), sunDir), 0.), mix(90., 24., scatter)) * mix(.9, .09, scatter);
     vec3 froth = vec3(.5, .55, .59) * (.35 + .85 * fine.b * streaks.r * 2.) * (sunColor * (.2 + .35 * max(dot(n, sunDir), 0.)) * lit + ambient());
     color = mix(color, froth, clamp(foam, 0., 1.));
     color = mix(color, mix(vec3(.3, .42, .5), vec3(.55, .59, .66), streaks.r) * (sunColor * max(sunDir.y, 0.) * lit + ambient()), ice);

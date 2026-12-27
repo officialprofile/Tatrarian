@@ -11,7 +11,13 @@
   <canvas id="scene" aria-label="Widok Tatr. Przeciągnij, aby się rozejrzeć; dotknij miejsca, aby poznać nazwę."></canvas>
   <div id="labels"></div>
   <div id="curtain"></div>
-  <div id="loading" role="status">Wczytywanie Tatr…</div>
+  <div id="loading" role="status">
+    <span>Wczytywanie danych topograficznych</span>
+    <span>Weryfikowanie atlasu roślin i zwierząt</span>
+    <span>Wydawanie zezwolenia na nurkowanie w Morskim Oku</span>
+    <span>Wyprowadzanie turystów z parku</span>
+    <span>Pakowanie kiełbasy na ognisko</span>
+  </div>
 
   <svg id="compass" viewBox="-50 -50 100 100" role="img" aria-label="Kompas">
     <g id="rose">
@@ -61,6 +67,7 @@
       <li>Teren, Słowacja: <a href="https://www.gku.sk" target="_blank" rel="noreferrer">ÚGKK SR, DMR 5.0</a> (CC BY 4.0)</li>
       <li>Szlaki, drogi, kolejki, potoki, budynki, plany jaskiń, nazwy: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> (ODbL)</li>
       <li>Wysokość drzew: <a href="https://registry.opendata.aws/dataforgood-fb-forests/" target="_blank" rel="noreferrer">Meta / WRI</a> (CC BY 4.0)</li>
+      <li>Rodzaj drzew: <a href="https://sentinels.copernicus.eu" target="_blank" rel="noreferrer">Copernicus Sentinel-2</a></li>
       <li>Opisy miejsc, głębokości stawów: <a href="https://pl.wikipedia.org" target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0)</li>
       <li>Atlas: opisy na podstawie <a href="https://pl.wikipedia.org" target="_blank" rel="noreferrer">Wikipedii</a> (CC BY-SA 4.0), wysokości z obserwacji w <a href="https://www.gbif.org" target="_blank" rel="noreferrer">GBIF</a></li>
       <li>Zdjęcia: <a href="https://commons.wikimedia.org" target="_blank" rel="noreferrer">Wikimedia Commons</a> (autor i licencja przy zdjęciu)</li>
@@ -79,7 +86,7 @@
         <button id="tent" class="icon" aria-label="Namiot" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 3 20h18zM12 11l-3.5 9M12 11l3.5 9M12 5l1.2-2M12 5l-1.2-2"/></svg></button>
         <button id="torch" class="icon" aria-label="Czołówka" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5c5.5-3 12.5-3 18 0M12 7.6a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4M12 17v3.5M7.4 15.6 5 18.4M16.6 15.6l2.4 2.8"/></svg></button>
         <button id="roast" class="icon" aria-label="Kiełbasa na patyku" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 7.8-7.8M10.4 10 16.6 3.8a2.55 2.55 0 0 1 3.6 3.6L14 13.6a2.55 2.55 0 0 1-3.6-3.6zM13.6 9.4l1.6 1.6M16 7l1.6 1.6"/></svg></button>
-        <button id="dive" class="icon" aria-label="Nurkowanie" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0M12 11v9M8.4 16.4 12 20l3.6-3.6"/></svg><span></span></button>
+        <button id="dive" class="icon" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0M12 11v9M8.4 16.4 12 20l3.6-3.6"/></svg><span></span></button>
       </div>
     </div>
     <div class="pair">

@@ -270,16 +270,42 @@ export function hiker(uniforms) {
       kick[i](paddle[0] * s, paddle[1], paddle[2], paddle[3] * s, paddle[4], paddle[5], swimming);
       foot.rotation.set(lerp(foot.rotation.x, lerp(.5, toes[0], along), swimming), toes[1] * s * along, 0);
     });
-    // The right hand holds something out: hold is a point in the scene and how far the arm has got there.
+    // A hand holds something out: hold is a point in the scene and how far the arm has got there; the right one, unless hold.left.
     if (hold) {
+      const i = hold.left ? 0 : 1, m = i ? -1 : 1, k = 'LR'[i], arm = J['arm' + k], hand = J['hand' + k];
       J.hips.updateMatrixWorld(true);
-      J.chest.worldToLocal(v.copy(hold)).sub(J.armR.position);
-      reach[1](v.x, v.y, v.z, -.7, -.7, -.4, hold.w);
-      J.handR.rotation.x = lerp(J.handR.rotation.x, -.25, hold.w);
+      v.copy(hold);
+      if (hold.flat) {
+        // The palm lies on what is stroked, with the fingers away from the body: the wrist is behind it and a little higher.
+        const from = arm.getWorldPosition(axis.y), ahead = axis.z.set(v.x - from.x, 0, v.z - from.z).normalize();
+        ahead.y = -.12;
+        ahead.normalize();
+        axis.x.set(0, -1, 0).addScaledVector(ahead, ahead.y).normalize();
+        v.addScaledVector(ahead, -.075).addScaledVector(axis.x, -.02);
+        axis.y.copy(ahead).negate();
+        axis.x.multiplyScalar(-m);
+        flat.setFromRotationMatrix(basis.makeBasis(axis.x, axis.y, axis.z.crossVectors(axis.x, axis.y)));
+      }
+      J.chest.worldToLocal(v).sub(arm.position);
+      reach[i](v.x, v.y, v.z, m * .7, -.7, -.4, hold.w);
+      if (hold.flat) {
+        J['fore' + k].updateWorldMatrix(true, false);
+        hand.quaternion.slerp(J['fore' + k].getWorldQuaternion(Q).invert().multiply(flat).multiply(tip.copy(fists[i].root.quaternion).invert()), hold.w);
+        // Crouching, one leans the other hand on the knee.
+        const rest = hold.w * smooth(stoop, .35, 1), o = 1 - i, side = 'LR'[o];
+        if (rest > 0) {
+          root.worldToLocal(J['shin' + side].getWorldPosition(v));
+          v.y += .1;
+          v.z -= .01;
+          J.chest.worldToLocal(root.localToWorld(v)).sub(J['arm' + side].position);
+          reach[o](v.x, v.y, v.z, -m * .7, -1, .1, rest);
+          J['hand' + side].rotation.x = lerp(J['hand' + side].rotation.x, -.7, rest);
+        }
+      } else hand.rotation.x = lerp(hand.rotation.x, -.25, hold.w);
     }
   }
   // Knees up, feet on the ground, forearms on the knees.
-  const Q = new T.Quaternion(), flat = new T.Quaternion(), SIDE = new T.Vector3(1, 0, 0);
+  const Q = new T.Quaternion(), flat = new T.Quaternion(), SIDE = new T.Vector3(1, 0, 0), basis = new T.Matrix4(), axis = {x: new T.Vector3(), y: new T.Vector3(), z: new T.Vector3()};
   function settle(i, foot, down, at) {
     const s = i ? -1 : 1, l = legs[i], k = 'LR'[i], h = J.hips, arm = J['arm' + k], early = smooth(down, 0, .2), late = smooth(down, .45, 1), z = foot.z + .13 * down;
     h.updateMatrixWorld(true);

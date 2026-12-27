@@ -9,7 +9,7 @@ export function createSky(scene) {
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()},
     skyColor: {value: new T.Color()}, fogColor: {value: new T.Color()},
     zenith: {value: new T.Color()}, night: {value: 0}, stars: {value: 0}, time: {value: 0},
-    snowLine: {value: 9000}, autumn: {value: 0}, dry: {value: 0}, fresh: {value: 0}, trailsOn: {value: 1}, trailsNear: {value: 0},
+    snowLine: {value: 9000}, autumn: {value: 0}, dry: {value: 0}, fresh: {value: 0}, leaves: {value: 1}, trailsOn: {value: 1}, trailsNear: {value: 0},
     clouds: {value: .2}, density: {value: .000045}, seaTop: {value: 0}, flash: {value: 0}
   };
   const dome = new T.Mesh(new T.SphereGeometry(60000, 32, 16), new T.ShaderMaterial({
@@ -80,6 +80,7 @@ export function createSky(scene) {
     uniforms.autumn.value = season.gold;
     uniforms.dry.value = season.dry;
     uniforms.fresh.value = season.fresh;
+    uniforms.leaves.value = season.leaves;
     return {day, up};
   }
   return {uniforms, set};

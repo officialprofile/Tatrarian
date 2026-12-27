@@ -299,11 +299,12 @@ export function createCamp(scene, terrain, flora, buildings, uniforms, hiker, op
           tint.needsUpdate = true;
         }
       }
-      bright += ((torch && state.mode === 'hiker' ? 1 : 0) - bright) * min(1, dt * 9);
+      const worn = state.mode === 'hiker';
+      bright += ((torch && (worn || state.inside) ? 1 : 0) - bright) * min(1, dt * 9);
       if (head) head.visible = torch;
       if (bright > .01) {
-        // It shines where the head is turned, a little downwards, wherever the camera looks.
-        const from = hiker.joints.head.getWorldPosition(new T.Vector3()), ahead = hiker.joints.head.getWorldDirection(beam.value);
+        // It shines where the head is turned, a little downwards, wherever the camera looks; without a hiker, where one looks.
+        const from = worn ? hiker.joints.head.getWorldPosition(new T.Vector3()) : camera.position, ahead = worn ? hiker.joints.head.getWorldDirection(beam.value) : camera.getWorldDirection(beam.value);
         lamp.value.set(from.x + ahead.x * .12, from.y + .12, from.z + ahead.z * .12, 1).applyMatrix4(camera.matrixWorldInverse).setW(2.6 * bright);
         ahead.y -= .1;
         ahead.normalize().transformDirection(camera.matrixWorldInverse);

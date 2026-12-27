@@ -371,8 +371,86 @@ export const SPEC = {
         tooth.position.set(s * .0025, at[1] - J.head.rest[1] - .001, at[2] - J.head.rest[2] + .0005);
         J.head.add(tooth);
       }
+    }},
+  wolf: {hip: .75, shoulder: .77, len: .8, chest: [.112, .18], belly: [.1, .135], rump: [.108, .145],
+    neck: {len: .27, up: .5, r: [.135, .1]}, head: {len: .255, r: .097, wide: 1.04, muzzle: [.057, .036], low: .2, drop: .08, cheek: .62, look: [.62, .3, .74], slit: .8, eyes: .125, nose: .72, iris: '#b58a34',
+      ear: {len: .118, wide: .044, at: [.62, .62, -.1], out: .22, turn: .3, base: .9, belly: .25, round: 1.35, cup: .5}},
+    legs: {wide: .09, paw: .036, toes: 4, front: [.062, .037, .028], hind: [.086, .04, .028]},
+    tail: {len: .44, r: [.036, .056, .062, .05, .016], fall: [1.3, 1.3, 1.2, 1], carry: -.05},
+    cell: .0175, blend: .025, fur: .042, density: 165,
+    paint(p, n, tag, a) {
+      const GREY = '#746a5c', DARK_ = '#3a342e', PALE = '#cfc5b2', OCHRE = '#7d6c56';
+      if (tag === 'tail') return [mixed(mixed(GREY, DARK_, n[1] * .7 + .1), '#1c1815', smooth(-p[2], .72, .8)), 1.2];
+      if (tag === 'ear') return ['#6b5a45', .2];
+      if (tag === 'inner') return ['#b9aa92', .35];
+      if (FACE.includes(tag)) { const t = ahead(p, a), line = lerp(a.eye[1] - .035, a.nose[1] - .012, max(0, t)), white = smooth(line - p[1], -.012, .012); return [mixed(mixed(mixed(GREY, OCHRE, .5 + t * .4), DARK_, smooth(p[1] - a.eye[1], .01, .05) * .55), PALE, white), tag === 'cheek' && t < .1 ? 1.1 : lerp(.35, .12, smooth(t, 0, .5))]; }
+      if (LEG.includes(tag)) return [mixed(OCHRE, '#aea08a', n[1] < -.2 ? .8 : .3), tag === 'paw' || tag === 'foot' ? .14 : tag === 'lower' ? .22 : .6];
+      const saddle = smooth(n[1], .15, .8) * (tag === 'neck' ? .6 : 1);
+      return [mixed(mixed(GREY, PALE, (-.2 - n[1]) * 1.6), DARK_, saddle * .8 + sin(p[2] * 40 + p[0] * 22) * .08), tag === 'neck' || tag === 'chest' ? 1.25 : .95];
+    }},
+  roe: {hip: .73, shoulder: .67, len: .64, chest: [.093, .152], belly: [.1, .13], rump: [.104, .13],
+    neck: {len: .35, up: 1.02, r: [.082, .05]}, head: {len: .2, r: .056, wide: .9, muzzle: [.037, .026], low: .16, drop: .3, cheek: .56, snub: .84, look: [.86, .26, .44], eyes: .21, nose: .7,
+      ear: {len: .135, wide: .036, at: [.72, .6, -.3], out: .75, back: .2, turn: .7, base: .45, belly: .45, round: 1.5, cup: .6}},
+    legs: {hoofed: true, wide: .074, paw: .018, front: [.05, .026, .0155], hind: [.076, .031, .016]}, tail: {len: .045, r: [.022, .014], fall: [1.2]},
+    cell: .0142, blend: .021, fur: .013, density: 180,
+    paint(p, n, tag, a) {
+      const RED = '#7a4f31', t = ahead(p, a);
+      if (tag === 'ear') return ['#7a5a40', .22];
+      if (tag === 'inner') return ['#d8c9b0', .4];
+      if (FACE.includes(tag)) return [t > .62 ? mixed('#241a14', '#efe6d6', smooth(a.nose[1] - .012 - p[1], 0, .012)) : mixed('#8a6242', '#7d746a', smooth(t, 0, .5)), .18];
+      if (tag === 'paw') return ['#17110d', .08];
+      // A white patch behind.
+      if (tag === 'tail' || (tag === 'rump' || tag === 'thigh') && n[2] < -.62) return ['#ece2d0', .9];
+      if (LEG.includes(tag)) return [mixed('#8f6a48', RED, (p[1] - .3) / .3), .35];
+      return [mixed(mixed(RED, '#cfae86', -n[1] * 1.5 - .45), '#6f4426', (n[1] - .75) * 2.5), .8];
+    },
+    extras(J, a, u) {
+      for (const s of [1, -1]) {
+        const o = [s * .024, .05, .008], fork = [s * .058, .17, .004];
+        J.head.add(horn([o, [s * .044, .11, .0], fork, [s * .056, .225, -.012]], [.0095, .0025], '#6f5a40', u));
+        J.head.add(horn([[s * .049, .125, .002], [s * .054, .155, .03], [s * .056, .18, .046]], [.006, .002], '#8d785a', u, 6), horn([fork, [s * .058, .19, -.022], [s * .06, .21, -.038]], [.005, .002], '#8d785a', u, 6));
+      }
+    }},
+  squirrel: {rear: .95, hip: .082, shoulder: .072, len: .125, chest: [.03, .034], belly: [.032, .036], rump: [.036, .04],
+    neck: {len: .036, up: .6, r: [.028, .022]}, head: {len: .052, r: .0235, wide: .96, muzzle: [.0135, .0095], low: .26, drop: .12, cheek: .66, look: [.82, .34, .46], eyes: .24, nose: .42,
+      ear: {len: .026, wide: .0095, at: [.6, .7, -.2], out: .25, turn: .5, base: .8, belly: .35, round: 1.5, cup: .5}},
+    legs: {wide: .026, paw: .0085, toes: 4, front: [.0145, .0092, .0062], hind: [.024, .0125, .0072]}, tail: {len: .2, r: [.009, .021, .028, .027, .01], fall: [-1.1, -1.5, -1.1, -.2], carry: -.12},
+    cell: .0052, blend: .0075, fur: .011, density: 420,
+    paint(p, n, tag, a) {
+      const BROWN = '#35231a', RUST = '#513122', WHITE = '#e9e2d6', t = FACE.includes(tag) ? ahead(p, a) : 0;
+      if (tag === 'tail') return [mixed(BROWN, '#24160f', abs(sin(p[1] * 60)) * .5), 1.9];
+      if (tag === 'ear') return [BROWN, .7];
+      if (tag === 'inner') return ['#8a6a55', .3];
+      if (FACE.includes(tag)) return [mixed(mixed(BROWN, RUST, .4), WHITE, smooth(a.eye[1] - .012 - p[1], 0, .006)), lerp(.35, .12, smooth(t, 0, .6))];
+      if (LEG.includes(tag)) return [RUST, .25];
+      return [mixed(mixed(BROWN, RUST, .3 - n[1] * .4), WHITE, smooth(-n[1], .25, .5) * (tag === 'rump' ? .4 : 1)), .65];
+    },
+    extras(J, a, uniforms) {
+      a.ears.forEach(({bone, tip}) => { for (const q of [-1, 0, 1]) J[bone].add(horn([[0, 0, 0], [q * .0015, .009, -.001], [q * .003, .019, -.004]].map(o => o.map((v, i) => v + tip[i] - J[bone].rest[i] - (i === 1 ? .004 : 0))), [.0022, .0004], '#2a1911', uniforms, 5)); });
+    }},
+  ermine: stoat((p, n, tag, a) => n[1] < -.25 || tag === 'paw' || FACE.includes(tag) && p[1] < lerp(a.eye[1] - .006, a.nose[1] - .002, max(0, ahead(p, a))) ? '#ece2c4' : mixed('#674631', '#523727', n[1])),
+  whiteErmine: stoat(() => '#f3efe4'),
+  vole: {rear: .6, hip: .024, shoulder: .023, len: .052, chest: [.0165, .0175], belly: [.0185, .019], rump: [.018, .018],
+    neck: {len: .014, up: .25, r: [.0155, .0145]}, head: {len: .027, r: .013, wide: 1.05, muzzle: [.0082, .0062], low: .22, drop: .1, cheek: .7, look: [.8, .4, .45], eyes: .16, nose: .4, pink: '#6a4a44',
+      ear: {len: .009, wide: .005, at: [.75, .6, -.35], out: .6, turn: .6, base: .8, belly: .45, round: 2, cup: .5}},
+    legs: {wide: .0135, paw: .004, toes: 4, front: [.0065, .0044, .003], hind: [.0085, .005, .0034]}, tail: {len: .038, r: [.0028, .0022, .0012], fall: [.5, .3]},
+    cell: .0029, blend: .0042, fur: .0065, density: 700,
+    paint(p, n, tag) {
+      if (tag === 'ear' || tag === 'inner') return ['#6b5644', .3];
+      if (tag === 'tail' || tag === 'paw' || tag === 'foot') return ['#7d6a58', .1];
+      return [mixed(mixed('#5c4a39', '#a89a88', -n[1] * 1.6 - .3), '#43352a', (n[1] - .4) * 1.4), FACE.includes(tag) ? .45 : 1];
     }}
 };
+
+// The stoat in its summer or winter coat; the tip of its tail is always black.
+function stoat(coat) {
+  return {rear: 1.25, hip: .062, shoulder: .06, len: .175, chest: [.0225, .025], belly: [.022, .0235], rump: [.0225, .024],
+    neck: {len: .055, up: .55, r: [.0205, .0185]}, head: {len: .046, r: .0195, wide: 1.02, muzzle: [.0125, .0095], low: .22, drop: .1, cheek: .66, look: [.74, .38, .56], eyes: .19, nose: .5,
+      ear: {len: .0135, wide: .0085, at: [.72, .62, -.25], out: .6, turn: .5, base: .9, belly: .45, round: 2.2, cup: .5}},
+    legs: {wide: .02, paw: .0072, toes: 4, front: [.0125, .0085, .0062], hind: [.016, .0095, .0065]}, tail: {len: .11, r: [.007, .0078, .0088, .006], fall: [.4, .2, .1]},
+    cell: .0044, blend: .0062, fur: .0072, density: 520,
+    paint(p, n, tag, a) { return tag === 'tail' && p[2] < -.155 ? ['#17120f', 1.7] : tag === 'inner' ? ['#c9b8a4', .2] : [coat(p, n, tag, a), LEG.includes(tag) ? .35 : FACE.includes(tag) ? .3 : .85]; }};
+}
 
 export function horn(points, radii, hex, uniforms, steps = 14) {
   const curve = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p))), g = new T.TubeGeometry(curve, steps, 1, 7), p = g.attributes.position, c = new T.Vector3(), q = new T.Vector3();

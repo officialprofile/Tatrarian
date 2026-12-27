@@ -2,13 +2,13 @@
 :root{
   --paper:#f7f7f5; --paper-2:#1a181614; --ink:#1a1816; --ink-2:#4d4846; --muted:#1a1816a6; --accent:#45848d;
   --lift:0 0 0 1px #0000000f,0 1px 2px #0000000a,0 8px 24px #0000000d;
-  --glass:#f1f2ee73; --on:#1a1816c7; --chosen:#2f6f79d9; --strong:#f1f2eea6; --label:#f1f2ee8c; --link:#1f5b65; --blur:blur(16px) saturate(1.35);
+  --glass:#f1f2ee57; --on:#1a1816c7; --chosen:#2f6f79d9; --strong:#f1f2ee8f; --label:#f1f2ee73; --link:#1f5b65; --blur:blur(16px) saturate(1.35);
   --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%231a1816' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 /* The glass darkens with the mountains behind it. */
 .night{
   --paper:#14191f; --paper-2:#f1f2ee1c; --ink:#eef0ec; --ink-2:#eef0ecc9; --muted:#eef0ecb0;
-  --glass:#262d3573; --on:#eef0ecd1; --chosen:#5f9fa9d9; --strong:#262d35b3; --label:#262d3599; --link:#9fd3da; --lift:0 0 0 1px #ffffff14,0 8px 24px #00000033;
+  --glass:#262d3557; --on:#eef0ecd1; --chosen:#5f9fa9d9; --strong:#262d359c; --label:#262d3580; --link:#9fd3da; --lift:0 0 0 1px #ffffff14,0 8px 24px #00000033;
   --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23eef0ec' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -22,7 +22,14 @@ button{cursor:pointer;border:0;background:none}
 [hidden]{display:none!important}
 #curtain{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .24s}
 #curtain.down{opacity:1}
-#loading{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:#f7f7f5;font-size:22px;letter-spacing:-.03em}
+#loading{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:#f7f7f5;font-size:22px;letter-spacing:-.03em;text-align:center;text-wrap:balance;padding:24px}
+/* One message after another. Only the opacity changes, so they go on while the terrain is being built. */
+#loading span{grid-area:1/1;opacity:0;animation:message 6.5s infinite;will-change:opacity}
+#loading span:nth-child(2){animation-delay:1.3s}
+#loading span:nth-child(3){animation-delay:2.6s}
+#loading span:nth-child(4){animation-delay:3.9s}
+#loading span:nth-child(5){animation-delay:5.2s}
+@keyframes message{0%{opacity:0}3%,17%{opacity:1}20%,100%{opacity:0}}
 
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .label{position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;padding-bottom:12px;display:flex;align-items:baseline;gap:6px}
@@ -104,8 +111,7 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 /* The hiker's camp stands beside the hiker's name. */
 #camp{display:flex;animation:dusk 1.6s}
 #camp [aria-pressed=true]{background:#d9772fd9!important;color:#fff}
-#dive span:empty{display:none}
-#dive[aria-pressed=true],#enter:not([hidden]),#pet:not([hidden]){display:flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 13px 0 11px;line-height:1.4}
+#dive:not([hidden]),#enter:not([hidden]),#pet:not([hidden]){display:flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 13px 0 11px;line-height:1.4}
 #dive[aria-pressed=true]{background:#1f6f86e0!important;font-variant-numeric:tabular-nums}
 #enter{background:#d9772fd9!important;color:#fff}
 @keyframes dusk{from{opacity:0}}
@@ -168,9 +174,9 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 #groups button[aria-pressed=true]{background:var(--on);color:var(--paper)}
 
 #mapBox{right:14px;bottom:14px;padding:4px;border-radius:18px}
-#map{display:block;width:224px;border-radius:14px;touch-action:none;cursor:zoom-in;transition:width .25s}
+#map{display:block;width:172px;border-radius:14px;touch-action:none;cursor:zoom-in;transition:width .25s}
 #mapBox.big{z-index:4;bottom:72px}
-#mapBox.big #map{width:min(688px,calc(100vw - 36px));cursor:crosshair}
+#mapBox.big #map{width:min(1000px,calc(100vw - 36px),calc((100vh - 130px)*1.8));cursor:crosshair}
 #mapClose{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:999px}
 #mapBox:not(.big) #mapClose{display:none}
 #forward{right:18px;bottom:174px;width:62px;height:62px;border-radius:999px;touch-action:none;user-select:none}
@@ -206,17 +212,17 @@ body:not(.zen) #zenEnd{display:none}
   #tools button:not(.icon){padding:8px 9px;font-size:13px}
   #tools .icon{width:32px;padding:0}
   #tools #dive[aria-pressed=true]{width:auto;padding:0 9px}
-  #pet span,#enter span{position:absolute;clip-path:inset(50%)}
+  #pet span,#enter span,#dive[aria-pressed=false] span{position:absolute;clip-path:inset(50%)}
   #tools .opens::after{display:none}
   #modes,#trailMenu{left:8px;right:8px;bottom:72px;justify-content:center}
   #nameMenu,#species{left:8px;right:8px;width:auto;bottom:72px}
   #skyPanel{bottom:auto;top:78px;left:auto;right:8px;transform:scale(.9);transform-origin:top right}
   #mapBox,#mapBox.big{bottom:auto;top:14px;left:8px;right:auto}
-  #map{width:108px}
+  #map{width:92px}
   #compass{top:92px;left:8px}
   #here{top:312px;font-size:18px}
   #mapBox.big #map{width:calc(100vw - 24px)}
-  #finder{z-index:3;left:132px;right:8px;width:auto;max-height:calc(100vh - 100px)}
+  #finder{z-index:3;left:116px;right:8px;width:auto;max-height:calc(100vh - 100px)}
   body:has(#card:not([hidden])) #skyPanel{display:none}
   #gallery .photo{max-width:calc(100vw - 24px)}
   #gallery{padding:20px 12px}

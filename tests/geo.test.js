@@ -7,7 +7,10 @@ import {decode, distanceIndex, FAR} from '../src/paths.js';
 import {WEATHER, createWeather, preset, tatraTime} from '../src/weather.js';
 import {MONTHS} from '../src/season.js';
 import {FLOWERS} from '../src/flowers.js';
-import {TREES} from '../src/trees.js';
+import {TREES, which} from '../src/trees.js';
+import {SPECIES} from '../src/wildlife.js';
+import {BIRDS, shapingBird} from '../src/bird.js';
+import {CRAWLERS, shapingCrawler} from '../src/crawlers.js';
 import {here, during} from '../src/atlas.js';
 import {trace} from '../src/lines.js';
 import {album} from '../src/gallery.js';
@@ -145,12 +148,13 @@ test('the year has snow in winter, colours in autumn and flowers from spring to 
 const read = name => JSON.parse(readFileSync(new URL(name, data)));
 test('the atlas knows every animal, plant and voice of the scene', {skip: !existsSync(new URL('atlas.json', data))}, () => {
   const {groups, species} = JSON.parse(readFileSync(new URL('atlas.json', data)));
-  for (const kind of [...Object.keys(FLOWERS), ...Object.keys(TREES), ...Object.keys(CLIPS), ...Object.keys(SPEC), 'brown', 'brook', 'newt']) assert.ok(species[kind], `no ${kind}`);
+  for (const kind of [...Object.keys(FLOWERS), ...Object.keys(TREES), ...Object.keys(CLIPS), ...Object.keys(SPEC).filter(k => k !== 'whiteErmine'), ...Object.keys(SPECIES), 'brown', 'brook', 'newt']) assert.ok(species[kind], `no ${kind}`);
   for (const [kind, s] of Object.entries(species)) {
     assert.ok(s.d.length > 100 && groups[s.group] && s.photo.length === 5 && s.photo[4], kind);
     assert.ok(s.height[0] < s.height[1] && s.height[0] >= 700 && s.height[1] < 2660, `${kind} ${s.height}`);
   }
-  for (const [kind, {months}] of Object.entries(FLOWERS)) assert.ok(months.every(m => during(species[kind].year.kwitnie, m)), `${kind} blooms ${months}, not ${species[kind].year.kwitnie}`);
+  // The rush is drawn when it is red, not in bloom.
+  for (const [kind, {months}] of Object.entries(FLOWERS)) { const y = species[kind].year, seen = y.czerwienieje || y.kwitnie; assert.ok(months.every(m => during(seen, m)), `${kind} is drawn in ${months}, not in ${seen}`); }
   // Marmots sleep in January, trout live only in some lakes.
   const {marmot, brown} = species;
   assert.ok(here('marmot', marmot, 1800, 7) && !here('marmot', marmot, 1800, 1) && !here('marmot', marmot, 900, 7));
@@ -275,6 +279,23 @@ test('every animal has a whole skin and ears above its skull', () => {
     for (const {array} of [position, normal, tint, skinWeight]) assert.ok(array.every(Number.isFinite), kind);
     assert.ok(nose[2] > eye[2] && ears.length === 2 && ears.every(e => e.tip[1] > eye[1]), kind);
   }
+});
+
+test('every bird, frog, lizard and snake has a whole skin', () => {
+  for (const [kinds, build] of [[BIRDS, shapingBird], [{frog: 1, ...CRAWLERS}, shapingCrawler]]) for (const kind in kinds) {
+    const {position, normal, tint, skinWeight} = finish(build(kind)).geometry.attributes;
+    assert.ok(position.count > 500 && [position, normal, tint, skinWeight].every(({array}) => array.every(Number.isFinite)), kind);
+  }
+});
+
+test('trees stand where they grow in the Tatras', () => {
+  const wood = (more, count = 4000) => { const seen = {}; for (let i = 0; i < count; i++) { const k = which({x: 20000, n: 21000, h: 1100, size: 14, slope: .3, stream: 200, leaves: [0, 0], lucky: () => 1, ...more}, (i * .618034) % 1, (i * .414214) % 1); seen[k] = (seen[k] || 0) + 1 / count; } return seen; };
+  const spruces = wood({}), leafy = wood({leaves: [1, 0]}), south = wood({n: 6000, leaves: [1, 0]}), high = wood({x: 27000, n: 12000, h: 1600, size: 10}), stream = wood({leaves: [1, 0], h: 1000, stream: 5});
+  assert.ok(spruces.spruce > .8 && spruces.fir > .02 && !spruces.beech);
+  assert.ok(leafy.beech > .4 && !leafy.spruce && !south.beech);
+  assert.ok(high.limba > .1 && high.spruce > high.limba && !high.fir);
+  assert.ok(stream.alder > .2 && !leafy.alder);
+  assert.ok(wood({leaves: [0, 1]}).larch === 1 || wood({leaves: [0, 1]}).larch > .99);
 });
 
 test('lakes are as deep as they were measured', {skip: !existsSync(new URL('lakes.json', data))}, () => {

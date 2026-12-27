@@ -6,7 +6,7 @@ import {joined} from './detail.js';
 // Under and around houses and on paved areas (see clearings() in pipeline/build.py).
 export const BUILT = 6 | 1 << 3;
 
-// overview: {height, cover, level, w, h}; lakes: lakes.json, each with the depth of its cells (bed).
+// overview: {height, cover, level, leaves, w, h}; lakes: lakes.json, each with the depth of its cells (bed).
 export function createGround({cell, chunk, nx, ny, coarse}, overview, lakes) {
   const size = chunk * cell, width = nx * size, depth = ny * size, side = chunk + 3, {w: bw, h: bh} = overview;
   // Mountain lakes sorted by the chunks they lie in.
@@ -58,6 +58,11 @@ export function createGround({cell, chunk, nx, ny, coarse}, overview, lakes) {
       if (t) return t.cover[Math.round((n - t.n) / cell + 1) * side + Math.round((x - t.x) / cell + 1)];
       const q = coarse * cell, i = Math.max(0, Math.min(bw - 1, Math.round(x / q))), j = Math.max(0, Math.min(bh - 1, Math.round(n / q)));
       return overview.cover[j * bw + i];
+    },
+    // Shares of broad-leaved trees and of larches in the wood at (x, n), 0-1.
+    leaves(x, n) {
+      const c = overview.leaves?.[Math.floor(n / cell / coarse) * (bw - 1) + Math.floor(x / cell / coarse)] || 0;
+      return [(c >> 4) / 15, (c & 15) / 15];
     },
     basins: (i, j) => basins.get(j * nx + i),
     // Measured depth of a cell, 0 where no lake is known.

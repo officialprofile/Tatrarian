@@ -4,7 +4,7 @@ import * as T from 'three';
 const {sin, cos, hypot, max, min} = Math, REACH = 2.2;
 
 export function createPetting(animals, state) {
-  const coat = [0, 1, 2].map(() => new T.Vector3()), hand = new T.Vector4(), at = new T.Vector3();
+  const coat = [0, 1, 2].map(() => new T.Vector3()), hand = Object.assign(new T.Vector4(), {flat: true, left: false}), at = new T.Vector3();
   let pet = null, held = 0, clock = 0, bend = 0;
 
   // Beside its shoulder, on the side where the hiker is.
@@ -12,6 +12,8 @@ export function createPetting(animals, state) {
     const {wide} = animals.beside(a, state.body.x, -state.body.z), s = sin(a.heading), c = cos(a.heading), side = (state.body.x - a.x) * c - (-state.body.z - a.n) * s < 0 ? -1 : 1;
     animals.coat(a, coat);
     const x = coat[1].x, n = -coat[1].z, away = wide + .33 + bend * .2;
+    // With the head of the animal on the right, the left hand reaches along the whole back, and the other way round.
+    if (held < .05) hand.left = side > 0;
     return {x: x + c * side * away, n: n - s * side * away, face: {x, n}};
   }
   function end() {
@@ -49,8 +51,8 @@ export function createPetting(animals, state) {
         // Slowly with the hair, quickly back.
         const k = clock * .42 % 1, u = k < .72 ? k / .72 : 1 - (k - .72) / .28, q = u * u * (3 - 2 * u) * 1.7 + .1;
         q < 1 ? at.lerpVectors(coat[0], coat[1], q) : at.lerpVectors(coat[1], coat[2], q - 1);
-        // The wrist is above the palm; on the way back the hand is lifted.
-        at.y += .05 + (k < .72 ? 0 : sin((k - .72) / .28 * Math.PI) * .1);
+        // On the way back the hand is lifted.
+        at.y += .005 + (k < .72 ? 0 : sin((k - .72) / .28 * Math.PI) * .1);
         hand.set(at.x, at.y, at.z, held);
       } else {
         held = max(0, held - dt * 4);

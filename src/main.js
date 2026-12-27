@@ -6,14 +6,14 @@ import {createLinePainter, createMarkers} from './lines.js';
 import {createSky} from './sky.js';
 import {createFlora} from './flora.js';
 import {FLOWERS} from './flowers.js';
-import {neighbours} from './trees.js';
+import {neighbours, TREES} from './trees.js';
 import {createControls, MODES} from './controls.js';
 import {createPlaces, GROUPS, AMOUNT} from './places.js';
 import {createMinimap} from './minimap.js';
 import {createSound} from './sound.js';
 import {createNotice, whereabouts} from './notice.js';
 import {createSlides} from './slides.js';
-import {createWildlife, SPECIES} from './wildlife.js';
+import {createWildlife, SPECIES, LOOK} from './wildlife.js';
 import {lineDistance, sunDirection} from './geo.js';
 import {MONTHS} from './season.js';
 import {decode, distanceIndex} from './paths.js';
@@ -37,7 +37,7 @@ import {createRooms} from './rooms.js';
 import {createPetting} from './petting.js';
 import {createInside} from './inside.js';
 import {createLakeLife, sunkIn} from './lakelife.js';
-import {createAtlas} from './atlas.js';
+import {createAtlas, during} from './atlas.js';
 
 const $ = id => document.getElementById(id);
 const json = async name => {
@@ -110,12 +110,12 @@ async function start() {
   const camp = createCamp(scene, terrain, flora, buildings, uniforms, controls.bodies.hiker, (x, n) => Math.min(stream(x, n), trail(x, n))), {push} = flora;
   // Crosses and towers, the fire and the tent stand in the way like stones do.
   flora.push = (p, gap, trunks, y) => life.sunken.push(camp.push(landmarks.push(push(p, gap, trunks, y), gap), gap), gap, y);
-  const ui = createPlaces({places, valleys, trails, marks, terrain, camera, controls, gallery: createGallery($('gallery')), enter: p => inside.way(p),
+  const ui = createPlaces({places, valleys, trails, marks, terrain, buildings, camera, controls, gallery: createGallery($('gallery')), enter: p => inside.way(p),
     dom: {labels: $('labels'), search: $('search'), results: $('results'), card: $('card'), panels: ['tools', 'skyPanel', 'mapBox', 'finder', 'species'].map($)}});
   const caves = createCaves(scene, terrain, uniforms, hollows), rooms = createRooms(scene, terrain, uniforms, buildings, places);
   const inside = createInside({scene, camera, terrain, uniforms, caves, rooms, buildings, controls, camp, curtain: $('curtain')});
   const map = createMinimap($('mapBox'), $('map'), terrain, trails, controls, () => inside.here?.kind === 'cave' ? inside.here.cave : null);
-  const animals = createWildlife(scene, terrain, flora, buildings, bridges, uniforms, camera, controls.state, {onAppear: (...a) => sound.voice(...a)});
+  const animals = createWildlife(scene, terrain, flora, buildings, bridges, uniforms, camera, controls.state, {onAppear: (...a) => sound.voice(...a), stream});
   const petting = createPetting(animals, controls.state);
   controls.state.crowd = animals.push;
   const life = createLakeLife(scene, terrain, uniforms, at => controls.bodies.hiker.joints.head.localToWorld(at.set(0, .02, .14)), {onBreath: () => sound.bubbles()});
@@ -178,7 +178,7 @@ async function start() {
   $('flow').onclick = () => { weather.playing = !weather.playing; report(); };
   report();
   $('month').append(...MONTHS.map((m, i) => new Option(m.n, i + 1, false, i + 1 === month)));
-  const turn = () => { if (falling(weather.name) !== weather.name) weather.set(falling(weather.name)); report(); relight(); dial.paint(); flora.flowers.season(month); };
+  const turn = () => { if (falling(weather.name) !== weather.name) weather.set(falling(weather.name)); report(); relight(); dial.paint(); flora.season(month); flora.flowers.season(month); };
   $('month').onchange = e => { month = Number(e.target.value); turn(); };
   turn();
   // The season, the hour and the weather that are in the Tatras now; they stay until time is let go.
@@ -275,15 +275,15 @@ async function start() {
   // Each of these shows only where it can be used.
   const offer = (s, mode) => {
     const free = mode === 'hiker' && !s.travel, camping = free && !s.swimming && !inside.here, x = s.body.x, n = -s.body.z;
-    const show = {fire: camping, tent: camping, torch: camping || free && (s.diving || inside.here?.kind === 'cave'), roast: camping && (camp.roasting || camp.warm(x, n)), dive: !s.travel && !terrain.frozen && terrain.water(x, n) - terrain.height(x, n) > 2 && (mode === 'ghost' ? s.body.y < terrain.water(x, n) + 40 : free && s.swimming), enter: free && Boolean(inside.choice), pet: petting.on || Boolean(petting.choice)};
+    const show = {fire: camping, tent: camping, torch: camping || free && s.diving || !s.travel && inside.here?.kind === 'cave', roast: camping && (camp.roasting || camp.warm(x, n)), dive: free && s.swimming && !terrain.frozen && terrain.water(x, n) - terrain.height(x, n) > 2, enter: !s.travel && Boolean(inside.choice), pet: petting.on || Boolean(petting.choice)};
     for (const id in show) $(id).hidden = !show[id];
     $('camp').hidden = !Object.values(show).some(Boolean);
     for (const kind of ['fire', 'tent']) if (!camp.places[kind]) $(kind).setAttribute('aria-pressed', 'false');
     $('roast').setAttribute('aria-pressed', String(camp.roasting));
     $('pet').setAttribute('aria-pressed', String(petting.on));
     if (show.enter) $('enter').lastElementChild.textContent = inside.choice === 'in' ? 'Wejdź' : 'Wyjdź';
-    $('dive').setAttribute('aria-pressed', String(s.under > 0));
-    $('dive').lastElementChild.textContent = s.under ? `${(s.under - s.body.y - (s.diving ? .7 : 0)).toFixed(1).replace('.', ',')} m` : '';
+    $('dive').setAttribute('aria-pressed', String(s.diving));
+    $('dive').lastElementChild.textContent = s.diving ? `Wypłyń · ${Math.max(0, s.under - s.body.y - .7).toFixed(1).replace('.', ',')} m` : 'Zanurkuj';
   };
 
   // Menus above the bar: one at a time.
@@ -336,13 +336,20 @@ async function start() {
   // The atlas can take the hiker to what lives in this landscape: in the right month, next to a flower, into a lake.
   let quest = null;
   const wet = kind => kinds.species[kind].group === 'water' || kind === 'newt';
+  const appear = kind => {
+    const [x, n, yaw] = kinds.species[kind].go, there = animals.spawn(controls.state.yaw, false, kind, yaw === undefined ? null : {x, n});
+    if (there && yaw !== undefined) controls.look(LOOK(kind)[1]);
+    return there;
+  };
   const visit = kind => {
-    const {go, year} = kinds.species[kind], bloom = FLOWERS[kind]?.months;
+    const {go, year} = kinds.species[kind], bloom = FLOWERS[kind]?.months, s = SPECIES[kind];
     return go && (() => {
-      if (bloom ? !bloom.includes(month) : year['sen zimowy'] && terrain.frozen || wet(kind) && terrain.frozen) { month = bloom ? bloom[1] : 7; $('month').value = month; turn(); }
+      if (bloom ? !bloom.includes(month) : s?.months ? !during(s.months, month) : (year['sen zimowy'] || wet(kind) || kind === 'bilberry') && terrain.frozen) { month = bloom ? bloom[1] : s?.months ? s.months[0] + 1 : 7; $('month').value = month; turn(); }
       quest = kind;
+      if (s) animals.expect(kind);
       controls.become('hiker');
-      controls.goTo(...go, 0, 0, bloom ? 1.6 : wet(kind) ? 0 : undefined);
+      const [x, n, yaw] = go, near = wet(kind) ? 0 : kinds.species[kind].group === 'plant' ? 1.6 : yaw === undefined ? undefined : s ? LOOK(kind)[0] : 17;
+      controls.goTo(x, n, 0, 0, near, undefined, yaw);
     });
   };
   const atlas = createAtlas(kinds, $('species'), {ui, show: visit, picked: () => open(), hear: kind => sound.voice(kind, 0, 3),
@@ -378,6 +385,7 @@ async function start() {
       // Flowers close by, unless a hill is in between.
       const hit = ui.hit(x, y), f = hit && Math.hypot(hit.x - eyeAt().x, hit.n - eyeAt().n) < 25 && flora.flowers.near(hit.x, hit.n, .45);
       if (f) return atlas.card(f.kind);
+      if (hit && Math.hypot(hit.x - eyeAt().x, hit.n - eyeAt().n) < 12 && flora.growth.berry(hit.x, hit.n)) return atlas.card('bilberry');
       const wood = flora.timber(ray.ray.origin, ray.ray.direction, 150);
       return wood ? timber(wood, terrain.height(eyeAt().x, eyeAt().n)) : ui.pick(x, y);
     }
@@ -452,8 +460,8 @@ async function start() {
     sky.uniforms.time.value = now / 1000;
     // Fog and far plane are handled by the shader; lambert objects use lights.
     inside.update(dt, eye);
-    if (quest && !s.travel && (wet(quest) ? s.swimming && (controls.dive(), true) : !SPECIES[quest] || animals.spawn(s.yaw, false, quest) || s.mode !== 'hiker')) quest = null;
-    animals.update(dt, s.yaw, above, winter || weather.now.thunder > .5, s.mode === 'hiker' && !s.travel && !inside.here);
+    if (quest && !s.travel && (wet(quest) ? s.swimming && (controls.dive(), true) : !SPECIES[quest] || appear(quest) || s.mode !== 'hiker')) quest = null;
+    animals.update(dt, s.yaw, above, winter || weather.now.thunder > .5, s.mode === 'hiker' && !s.travel && !inside.here, month);
     petting.update(dt);
     life.update(dt, now / 1000, renderer.domElement.height, camera, s.mode === 'hiker' ? s.body : eye, s.diving);
     sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.here?.kind, above, speed: s.travel ? 0 : s.speed, sun: light.up, month, winter, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});

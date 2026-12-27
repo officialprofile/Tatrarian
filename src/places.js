@@ -12,6 +12,10 @@ export const AMOUNT = {few: ['mało', 10, 58], some: ['średnio', 28, 30], many:
 const RANK = {peak: [5, 14000], lake: [5, 9000], hut: [6, 9000], saddle: [3, 3500], waterfall: [4, 3000],
   valley: [4, 9000], village: [3, 9000], cave: [1.5, 1200], spring: [1, 600], cliff: [1.5, 1500],
   ridge: [2, 3500], viewpoint: [1, 1200], museum: [1, 1500], clearing: [2, 2000], lift: [2, 3500], landmark: [2, 2500]};
+// How close one is taken, by the size of the place: metres above it and away from it for those who fly.
+const CLOSE = {ridge: [60, 190], valley: [90, 260], village: [90, 260], peak: [32, 105], saddle: [32, 105], cliff: [45, 150], clearing: [35, 110], lake: [32, 80], lift: [28, 90]};
+// And for the hiker the distances to choose from: a house is seen from farther away.
+const FEET = {cave: [5, 7, 10], peak: [2, 5, 9, 15], saddle: [2, 5, 9, 15], hut: [20, 27, 36], museum: [20, 27, 36], landmark: [14, 20, 30], waterfall: [14, 20, 30]};
 const fold = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l');
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -20,7 +24,7 @@ const el = (tag, cls, text) => {
   return node;
 };
 
-export function createPlaces({places, valleys, trails, marks, terrain, camera, controls, gallery, dom, enter}) {
+export function createPlaces({places, valleys, trails, marks, terrain, buildings, camera, controls, gallery, dom, enter}) {
   // Important summits come first: named in Wikipedia and high.
   for (const p of places) {
     p.r = (RANK[p.k]?.[0] || 1) + (p.d ? 2 : 0) + (p.k === 'peak' ? Math.max(0, p.e - 1800) / 400 : 0);
@@ -33,9 +37,12 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
   let visible = [], panels = [], selected = null, shown = new Set(), amount = AMOUNT.some;
 
   function seen(p) {
-    const from = camera.position, y = top(p.x, p.y) + 15, d = Math.hypot(p.x - from.x, p.y + from.z);
-    for (let t = 4 / d; t < .97; t += Math.min(Math.max(.015, 40 / d), Math.max(t * .5, 4 / d))) {
-      if (height(from.x + (p.x - from.x) * t, -from.z + (p.y + from.z) * t) > from.y + (y - from.y) * t + Math.min(8, d * t * .1)) return false;
+    const from = camera.position, y = top(p.x, p.y) + 4 + (p.up || 0), d = Math.hypot(p.x - from.x, p.y + from.z);
+    // The higher the line of sight runs above the ground, the longer the step may be.
+    for (let s = 2, gap; s < d - 6; s += Math.max(3, s * .004, gap * .3)) {
+      const t = s / d, x = from.x + (p.x - from.x) * t, n = -from.z + (p.y + from.z) * t, h = from.y + (y - from.y) * t;
+      gap = h - height(x, n);
+      if (gap < -.3 - Math.min(2.5, s * .001) || s < 90 && d - s > 25 && buildings.inside(x, h, n, 0)) return false;
     }
     return true;
   }
@@ -48,8 +55,8 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
       .filter(([p, d]) => shown.has(p.k) && d < (RANK[p.k]?.[1] || 1000) * (p.d ? 1.4 : 1) * (amount === AMOUNT.many ? 1.6 : 1))
       .map(([p, d]) => [p, p.r / (600 + d)])
       .sort((a, b) => b[1] - a[1]).slice(0, amount[1] * 3 + 10)
-      .map(a => a[0]).filter(p => p === selected || seen(p));
-    if (selected && !visible.includes(selected)) visible.unshift(selected);
+      .map(a => a[0]).filter(seen);
+    if (selected && !visible.includes(selected) && seen(selected)) visible.unshift(selected);
     panels = dom.panels.map(p => p.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]);
   }
 
@@ -152,7 +159,7 @@ export function createPlaces({places, valleys, trails, marks, terrain, camera, c
     const item = found.place, h = Math.round(item ? item.e : height(x, n)), deep = item?.k === 'lake' && terrain.lake(item.x, item.y)?.deep;
     const trail = trails.filter(t => t.s.some(s => lineDistance(x, n, s) < 60));
     const extra = el('div', 'actions'), go = el('button', '', 'Przenieś'), way = item && enter(item);
-    go.onclick = () => { go.blur(); controls.goTo(item?.x ?? x, item?.y ?? n, ...item?.k === 'landmark' ? [50, 170] : []); };
+    go.onclick = () => { const door = way?.door; go.blur(); controls.goTo(door?.x ?? item?.x ?? x, door?.n ?? item?.y ?? n, ...CLOSE[item?.k] || [18, 55], undefined, FEET[item?.k] || [8, 13, 20, 32], door && door.yaw + Math.PI); };
     extra.append(go);
     if (way) { const b = el('button', '', 'Wejdź'); b.onclick = () => { hide(); way(); }; extra.append(b); }
     if (item?.wiki) extra.append(link('', 'Wikipedia →', `https://pl.wikipedia.org/wiki/${encodeURIComponent(item.wiki)}`));

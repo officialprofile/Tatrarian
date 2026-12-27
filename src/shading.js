@@ -89,7 +89,7 @@ export function shadingUniforms() {
 
 export const LIGHT = `
   uniform vec3 sunDir, sunColor, skyColor, fogColor;
-  uniform float snowLine, autumn, dry, fresh, time, density, seaTop, flash, night;
+  uniform float snowLine, autumn, dry, fresh, leaves, time, density, seaTop, flash, night;
   // gone: metres that the lakes have fallen, how far the streams have dried up (0-1).
   uniform sampler2D grain, shade; uniform vec2 extent, gone;
   // 0 where a mountain stands between this ground and the sun.

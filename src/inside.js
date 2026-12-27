@@ -14,8 +14,6 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
   function space(cave) {
     const {x: X, y: Y, z: Z} = cave.at, f = cave.field, shut = f.doors.filter(d => d.kind !== 'door');
     return {
-      // In front of the nearest door.
-      out() { const m = mouthOf(cave, exit(cave)); return [m.x + sin(m.yaw) * 2.1, m.n + cos(m.yaw) * 2.1, m.yaw]; },
       floor: (x, n, y, up) => f.floor(x - X, n + Z, y - Y, up) + Y,
       roof: (x, n, y) => f.roof(x - X, n + Z, y - Y) + Y,
       push(p, gap, y) {
@@ -43,10 +41,12 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
   const exit = cave => { const [x, , n] = local(cave); return cave.exits.reduce((a, b) => hypot(a.x - x, a.n - n) < hypot(b.x - x, b.n - n) ? a : b); };
   const mouthOf = (cave, d) => caves.mouths.find(m => m.cave === cave && m.k === d.k);
 
+  // The hiker walks in; whoever one has become inside stays that on the way out too.
   function stand(x, y, n, yaw) {
     s.travel = null;
-    s.mode = 'hiker';
-    s.body.set(x, y, -n);
+    if (!here) s.mode = 'hiker';
+    s.perched = s.mode === 'eagle';
+    s.body.set(x, y + (s.mode === 'ghost' ? 1.6 : 0), -n);
     s.velocity.set(0, 0, 0);
     s.yaw = s.heading = yaw;
     s.pitch = -.06;
@@ -90,7 +90,6 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
   async function toHouse(house, back) {
     await land(house.x ?? s.body.x, house.n ?? -s.body.z);
     const room = rooms.open(house, caves.mouths.find(m => houseAt(m)?.k === house.k)), [x, y, n, yaw] = room.enter(back);
-    room.out = () => rooms.step(house);
     stand(x, y, n, yaw);
     arrive({kind: 'house', room, house, space: room});
   }
@@ -156,7 +155,7 @@ export function createInside({scene, camera, terrain, uniforms, caves, rooms, bu
     // The way into place p, for its card: a function, or null.
     way(p) {
       const cave = p.k === 'cave' && caves.caves.find(c => c.places.includes(p.n) || c.n === p.n);
-      if (cave) { const far = m => hypot(m.x - p.x, m.n - p.y), door = caves.mouths.filter(m => m.cave === cave && m.kind === 'door').reduce((a, b) => far(a) < far(b) ? a : b); return () => this.visit(cave, door.k); }
+      if (cave) { const far = m => hypot(m.x - p.x, m.n - p.y), door = caves.mouths.filter(m => m.cave === cave && m.kind === 'door').reduce((a, b) => far(a) < far(b) ? a : b); return Object.assign(() => this.visit(cave, door.k), {door}); }
       const at = ['hut', 'museum', 'landmark'].includes(p.k) && (buildings.at(p.x, p.y, 0) || buildings.at(p.x, p.y, 14));
       return at && buildings.room(at.k).door ? () => this.call({k: at.k, x: p.x, n: p.y}) : null;
     },

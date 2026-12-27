@@ -5,7 +5,9 @@ import {BOULDER, SWARD} from './shading.js';
 import {createFlowers, FLOWERS} from './flowers.js';
 import {createGrowth} from './growth.js';
 import {createNursery} from './nursery.js';
-import {TWIGS, CUT, spruce, shrub, tussock} from './leaves.js';
+import {MONTHS} from './season.js';
+import {CROWNS, TREES} from './trees.js';
+import {TWIGS, CUT, crown, spruce, shrub, tussock} from './leaves.js';
 
 // ---- shapes (unit height, root at the origin) ----
 function mesh(position, extra = {}) {
@@ -30,6 +32,23 @@ function cones(tiers, sides) {
   return mesh(p, {normal: [normal, 3], leaf: [leaf, 1]});
 }
 
+// How a crown sits on its trunk. base: where it begins, as a share of the height: x - y * radius / height, at least z, at most w
+// (narrow crowns belong to trees in a dense wood, which are bare below). round: a and b in t^a (1 - t)^b, the outline from there up.
+const SHAPES = {limba: {base: [.12, .3, .03, .1], round: [.26, .62]}, leafy: {base: [.62, 1.7, .1, .42], round: [.42, .46]}};
+
+// The far trees: an egg or a cone whose outline the shader takes from the species. position: (x, share of the crown, z).
+function lathe(rings, sides) {
+  const p = [], ring = t => i => { const a = (i + t * 1.7) / sides * Math.PI * 2; return [Math.sin(a), t, Math.cos(a)]; };
+  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < sides; i++) {
+    const [a, b] = [ring(rings[r]), ring(rings[r + 1])], q = [a(i), a(i + 1), b(i), b(i + 1)];
+    p.push(...q[0], ...q[1], ...q[2]);
+    if (rings[r + 1] < 1) p.push(...q[2], ...q[1], ...q[3]);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  return g;
+}
+
 // Dwarf pine from afar: a low dome of upturned twigs.
 function bush(arms) {
   const p = [], normal = [];
@@ -50,7 +69,7 @@ function bush(arms) {
 // CARDS: near levels made of pictures of twigs.
 const treeVertex = `
   attribute float leaf; uniform float wind;
-  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit;
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit, vKind;
   #ifdef CARDS
     varying vec2 vUv;
   #endif
@@ -59,6 +78,8 @@ const treeVertex = `
     vec3 p = position;
     p.xz *= .82 + .5 * fract(look.w * 13.7) + smoothstep(9., 2., slot.w) * .5;
     p.xz *= WIDTH;
+    // Fir keeps its width almost to the blunt top.
+    vKind = look.y; if (vKind > 1.5) p.xz *= .95 + 1.1 * position.y * position.y;
     vWorld = slot.xyz + turned(p) * size;
     float sway = position.y * position.y * slot.w * .012 * wind;
     vWorld.xz += sway * vec2(sin(time * 1.4 + slot.x * .07) + .5 * wind, cos(time * 1.1 + slot.z * .06) * .6);
@@ -70,22 +91,23 @@ const treeVertex = `
   }`;
 // Colours shared by near and far trees, so that they do not change as you come closer.
 const LEAFY = `
-  vec3 leafy(float seed, float tone){
-    float larch = step(.93, fract(seed * 5.77)), young = fract(seed * 3.1);
-    vec3 c = mix(vec3(.022, .052, .024), vec3(.05, .092, .03), young) * mix(vec3(1.), vec3(1.25, 1.35, .85), fresh * .5);
+  // kind: as in CONES in trees.js.
+  vec3 leafy(float seed, float tone, float kind){
+    float larch = step(.5, kind) * step(kind, 1.5), fir = step(1.5, kind), young = fract(seed * 3.1) * (1. - .7 * fir);
+    vec3 c = mix(vec3(1.), vec3(.88, .98, 1.08), fir) * mix(vec3(.022, .052, .024), vec3(.05, .092, .03), young) * mix(vec3(1.), vec3(1.25, 1.35, .85), fresh * .5);
     vec3 needles = mix(mix(vec3(.085, .13, .035), vec3(.09, .19, .035), fresh), vec3(.42, .24, .035), autumn);
     return mix(c, mix(needles, vec3(.105, .078, .055), dry), larch) * tone;
   }`;
 const treeFragment = `
   ${LEAFY}
-  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit;
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit, vKind;
   void main(){
     open_();
     vec3 n = normalize(vNormal);
     vec4 g = texture2D(grain, vec2(atan(n.x, n.z) * .35 + vSeed, vWorld.y * .16));
     vec4 twigs = texture2D(grain, vec2(atan(n.x, n.z) * 1.9 + vSeed * 3., vWorld.y * .55));
     vec3 bark = vec3(.085, .062, .045) * (.6 + g.r);
-    vec3 base = mix(bark, leafy(vSeed, (.55 + .9 * g.b) * (.45 + 1.1 * twigs.r) * (1. - .35 * smoothstep(.6, .9, twigs.g))), vLeaf);
+    vec3 base = mix(bark, leafy(vSeed, (.55 + .9 * g.b) * (.45 + 1.1 * twigs.r) * (1. - .35 * smoothstep(.6, .9, twigs.g)), vKind), vLeaf);
     float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.2, .75, n.y + (g.r - .5) * .4 + (twigs.r - .5) * .7) * vLeaf;
     base = mix(base, vec3(.55, .59, .66), snow * .85);
     float open = smoothstep(.05, .85, vUp);
@@ -96,24 +118,102 @@ const treeFragment = `
   }`;
 const branchFragment = `
   ${LEAFY} ${CUT}
-  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit;
+  varying vec3 vWorld, vNormal; varying float vUp, vSeed, vLeaf, vLit, vKind;
   void main(){
     open_();
     vec3 n = normalize(vNormal), base; float alpha = 1., open = smoothstep(.0, .9, vUp), tip = 0.;
     if (vLeaf > .9) {
       vec4 c = cut();
       alpha = c.a; tip = smoothstep(.1, 1., vUv.y);
-      base = mix(leafy(vSeed, (.35 + 1.5 * c.r) * (.8 + .4 * c.b) * mix(.45, 1.35, tip)), vec3(.075, .052, .036), c.g);
+      base = mix(leafy(vSeed, (.35 + 1.5 * c.r) * (.8 + .4 * c.b) * mix(.45, 1.35, tip), vKind), vec3(.075, .052, .036), c.g);
       // Snow lies on the upper side of the branches.
       float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.25, .6, n.y + c.r * .35 - .2 * c.b);
       base = mix(base, vec3(.55, .59, .66), snow * .9);
     } else {
       vec4 g = texture2D(grain, vec2(atan(n.x, n.z) * .5 + vSeed, vWorld.y * .5));
-      base = vLeaf > .2 ? leafy(vSeed, .1 + .5 * g.b) : vec3(.085, .062, .045) * (.35 + 1.2 * g.g);
+      base = vLeaf > .2 ? leafy(vSeed, .1 + .5 * g.b, vKind) : vec3(.085, .062, .045) * (.35 + 1.2 * g.g);
     }
     float sun = max(dot(n, sunDir) * .7 + .3, 0.), through = pow(max(dot(normalize(vRel), sunDir), 0.), 4.) * .5 * tip;
     vec3 color = base * (sunColor * (sun + through) * vLit * mix(.3, 1.1, open) + ambient() * (.3 + .6 * open) * (.7 + .3 * n.y));
     gl_FragColor = vec4(air(color, vWorld), alpha);
+    #include <colorspace_fragment>
+  }`;
+
+// ---- limba and broad-leaved trees; look: turn, radius of the crown / height, number in CROWNS, seed ----
+const CROWN = `
+  uniform vec4 form[${CROWNS.length}], berry[${CROWNS.length}]; uniform vec2 round_[${CROWNS.length}]; uniform vec3 leafColour[${CROWNS.length}], barkColour[${CROWNS.length}]; uniform float keeps[${CROWNS.length}], wind;
+  varying vec3 vWorld, vNormal, vColour, vBark; varying vec4 vBerry; varying float vUp, vSeed, vLit, vBare;
+  float dress(){
+    int s = int(look.z + .5);
+    vColour = leafColour[s] * (.78 + .44 * fract(look.w * 23.7)); vBark = barkColour[s]; vBerry = berry[s]; vBare = 1. - max(keeps[s], leaves);
+    vSeed = look.w; vLit = sunlit(slot.xyz);
+    return clamp(form[s].x - form[s].y * look.y, form[s].z, form[s].w);
+  }
+  void swing(float up){ vWorld.xz += up * up * slot.w * .01 * wind * vec2(sin(time * 1.4 + slot.x * .07) + .5 * wind, cos(time * 1.1 + slot.z * .06) * .6); }`;
+const crownVertex = `${CROWN}
+  attribute float leaf; attribute vec3 corner; varying float vLeaf; varying vec2 vUv;
+  void main(){
+    float size = slot.w * presence(), base = dress(), thick = .008 + .035 * look.y; vec3 p = position;
+    if (leaf < .25) p = vec3(position.xz * corner.x * thick, position.y * mix(base, 1., .9)).xzy;
+    else {
+      p = vec3(position.x * look.y, mix(base, 1., position.y), position.z * look.y);
+      p += corner * (leaf < .9 ? thick * .45 : clamp(.5 + .62 * look.y * slot.w, .6, 3.4) / slot.w);
+    }
+    vWorld = slot.xyz + turned(p) * size;
+    swing(p.y);
+    vUv = uv; if (leaf > .9) vWorld.y += uv.y * .05 * wind * sin(time * 2.6 + position.x * 40. + slot.x);
+    vNormal = turned(normal); vUp = leaf < .25 ? p.y * .3 : clamp((p.y - base) / (1. - base), 0., 1.); vLeaf = leaf;
+    gl_Position = project(vWorld);
+  }`;
+const crownFragment = `
+  ${CUT}
+  varying vec3 vWorld, vNormal, vColour, vBark; varying vec4 vBerry; varying float vUp, vSeed, vLit, vBare, vLeaf;
+  void main(){
+    open_();
+    vec3 n = normalize(vNormal), base; float alpha = 1., open = smoothstep(-.15, .8, vUp), tip = 0.;
+    if (vLeaf > .9) {
+      vec4 c = cut();
+      // Buds open one after another in April, and the leaves fall one after another.
+      if (c.g < .5 && c.b < vBare - .02 && vBare < .95) discard;
+      alpha = c.a; tip = smoothstep(.1, 1., vUv.y);
+      base = mix(vColour * (.35 + 1.25 * c.r) * (.8 + .4 * c.b) * mix(.62, 1.3, tip), vBark * (.5 + .8 * c.r), c.g);
+      base = mix(base, vBerry.rgb * (.5 + .5 * c.r), step(1. - vBerry.a, c.b) * step(c.g, .5));
+      // Snow lies on the upper side of the branches.
+      float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.25, .6, n.y + c.r * .35 - .2 * c.b);
+      base = mix(base, vec3(.55, .59, .66), snow * mix(.9, .55, c.g));
+    } else base = vBark * (.4 + 1.1 * texture2D(grain, vec2(atan(n.x, n.z) * .5 + vSeed, vWorld.y * .4)).g);
+    float sun = max(dot(n, sunDir) * .7 + .3, 0.), through = pow(max(dot(normalize(vRel), sunDir), 0.), 4.) * .5 * tip;
+    vec3 color = base * (sunColor * (sun + through) * vLit * mix(.3, 1.1, open) + ambient() * (.34 + .6 * open) * (.7 + .3 * n.y));
+    gl_FragColor = vec4(air(color, vWorld), alpha);
+    #include <colorspace_fragment>
+  }`;
+const roundVertex = `${CROWN}
+  void main(){
+    float size = slot.w * presence(), base = dress(), t = position.y; vec2 k = round_[int(look.z + .5)];
+    float peak = k.x / (k.x + k.y), wide = pow(max(t, .0001), k.x) * pow(max(1. - t, .0), k.y) / (pow(peak, k.x) * pow(1. - peak, k.y));
+    vec3 p = vec3(position.x * wide * look.y, mix(base, 1., t), position.z * wide * look.y);
+    p.xz *= WIDTH * (.9 + .25 * fract(look.w * 57. + position.x * 1.7));
+    vWorld = slot.xyz + turned(p) * size;
+    swing(p.y);
+    vNormal = turned(normalize(vec3(position.x, (t - peak) * 1.7 + .25, position.z))); vUp = t;
+    gl_Position = project(vWorld);
+  }`;
+const roundFragment = `
+  varying vec3 vWorld, vNormal, vColour, vBark; varying vec4 vBerry; varying float vUp, vSeed, vLit, vBare;
+  void main(){
+    open_();
+    vec3 n = normalize(vNormal);
+    vec2 q = vec2(atan(n.x, n.z) * .9 + vSeed * 3., vWorld.y * .13);
+    vec4 g = texture2D(grain, q * .4), twigs = texture2D(grain, q * 1.7);
+    // Bare crowns let the light through.
+    if (vBare > .5 && twigs.r + (dither() - .5) * .5 > .56) discard;
+    vec3 base = mix(mix(vColour, vBerry.rgb, vBerry.a * .8) * (.5 + .7 * g.b) * (.5 + 1. * twigs.r), vBark * .75 * (.6 + .8 * twigs.b), vBare);
+    float snow = smoothstep(snowLine - 100., snowLine + 200., vWorld.y) * smoothstep(.1, .7, n.y + (g.r - .5) * .4 + (twigs.r - .5) * .7);
+    base = mix(base, vec3(.55, .59, .66), snow * mix(.85, .4, vBare));
+    float open = smoothstep(-.15, .8, vUp);
+    float sun = max(dot(n, sunDir) * .7 + .3, 0.) * vLit * mix(.3, 1.1, open);
+    vec3 color = base * (sunColor * sun + ambient() * (.34 + .6 * open) * (.7 + .3 * n.y));
+    gl_FragColor = vec4(air(color, vWorld), 1.);
     #include <colorspace_fragment>
   }`;
 
@@ -314,7 +414,9 @@ const berryFragment = `
 // trail(x, n), street(x, n), stream(x, n): metres to the nearest path or road, to the nearest street and to the nearest running water.
 // roads: the packed indexes behind these distances, for the worker (data in paths.js).
 export function createFlora(scene, terrain, uniforms, {trail, street, stream}, roads) {
-  const shared = {...uniforms, reach: {value: 1}}, {height} = terrain;
+  const table = read => ({value: CROWNS.map(k => read(TREES[k], SHAPES[TREES[k].shape]))}), colour = c => new T.Vector3(...c);
+  const shared = {...uniforms, reach: {value: 1}, form: table((t, s) => new T.Vector4(...s.base)), round_: table((t, s) => new T.Vector2(...s.round)), leafColour: table(t => colour(t.leaf)),
+    barkColour: table(t => colour(t.bark)), keeps: table(t => t.keeps ? 1 : 0), berry: table(() => new T.Vector4())}, {height} = terrain;
   // The same places are known here, where things stand in the way, and to the worker that plants.
   const growth = createGrowth(terrain, {trail, street, stream}, uniforms.snowLine, FLOWERS), {GAP, BOULDER, CRAG, PEBBLE, WEEDS, tree, shrubAt, pebble, boulder, crag, dome, around, weed} = growth;
   const nursery = createNursery(terrain, roads), patches = (name, levels, margin) => createPatches(scene, terrain, {size: growth.patches[name].size, name, nursery, levels, margin});
@@ -326,7 +428,14 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}, r
     material: material(shared, {range, soft, vertex: treeVertex.replace('WIDTH', width), fragment: treeFragment, side: T.DoubleSide})});
   const branches = (geometry, range) => ({geometry, from: range[0], to: range[3], material: material(shared, {range, own: twigs.spruce, cut: true,
     vertex: CARDS + treeVertex.replace('WIDTH', '1.'), fragment: branchFragment, side: T.DoubleSide})});
+  // One model of a crown is complete before the other begins to fade: it never becomes a ghost.
+  const foliage = {leafMap: {value: twigs.broad.leafMap.value}}, crowns = (geometry, range, own) => ({geometry, from: range[0], to: range[3], material: material(shared, {range, own, cut: true, vertex: crownVertex, fragment: crownFragment, side: T.DoubleSide})});
+  const far = (geometry, range, soft, width) => ({geometry, from: range[0], to: range[3], material: material(shared, {range, soft, vertex: roundVertex.replace('WIDTH', width), fragment: roundFragment, side: T.DoubleSide})});
   const layers = [
+    ...[['crowns', 'copse', foliage, 110, 44], ['limbas', 'stand', twigs.limba, 120, 52]].flatMap(([close, middle, picture, fine, plain]) => [
+      patches(close, [crowns(crown(fine, 9, random), [0, 0, 38, 44], picture)], 34), patches(middle, [crowns(crown(plain, 5, random), [32, 38, 170, 200], picture)], 34)]),
+    patches('foliage', [far(lathe([0, .3, .66, .9, 1], 6), [140, 170, 720, 850], 0, '1.')], 34),
+    patches('canopies', [far(lathe([0, .45, .86, 1], 5), [600, 720, 1800, 2200], 0, '1.7'), far(lathe([.05, .6, 1], 4), [1800, 2200, 4800, 5600], 150, '1.8')], 34),
     // The richer the tree, the smaller its patches: hardly any are drawn where they do not show.
     patches('trees', [branches(spruce(24, 7, 2, random), [0, 0, 35, 55])], 34),
     patches('grove', [branches(spruce(18, 7, 1, random), [35, 55, 150, 210])], 34),
@@ -376,7 +485,17 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}, r
   layers.push(flowers.update);
 
   return {
-    flowers,
+    flowers, growth,
+    // Leaves, blossom and fruit of a month (1-12).
+    season(month) {
+      const {fresh, gold, leaves} = MONTHS[month - 1], mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+      CROWNS.forEach((k, i) => {
+        const t = TREES[k], light = mix(t.leaf, t.leaf.map((v, c) => v * [1.45, 1.5, .85][c]), t.keeps ? fresh * .3 : fresh), extra = [t.fruit, t.blossom].find(e => e?.[2].includes(month));
+        shared.leafColour.value[i].set(...(t.keeps ? light : mix(light, t.gold, gold)));
+        shared.berry.value[i].set(...extra?.[0] || [0, 0, 0], extra?.[1] || 0);
+      });
+      foliage.leafMap.value = twigs[leaves ? 'broad' : 'bare'].leafMap.value;
+    },
     // reach < 1 shortens every distance on slow machines.
     update(points, eye, reach, budget, speed) {
       shared.reach.value = reach;
@@ -415,8 +534,7 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}, r
         let kind = null;
         around(tree, GAP, x, n, o => {
           const t = (y - height(o.x, o.n)) / o.size, r = Math.hypot(x - o.x, n - o.n);
-          // The same choice as in leafy() above.
-          if (t > 0 && t < 1 && r < (t < .08 ? .3 : .17 * o.size * (1.05 - t))) kind = o.seed * 5.77 % 1 >= .93 ? 'larch' : 'spruce';
+          if (t > 0 && t < 1 && r < (o.wide ? t < .15 ? .1 + o.size * .012 : o.wide * o.size : t < .08 ? .3 : .17 * o.size * (1.05 - t))) kind = o.kind;
         });
         const I = Math.floor(x / 2.5), J = Math.floor(n / 2.5);
         for (let j = J - 1; j <= J + 1 && !kind; j++) for (let i = I - 1; i <= I + 1 && !kind; i++) {
@@ -432,6 +550,12 @@ export function createFlora(scene, terrain, uniforms, {trail, street, stream}, r
       let best = null;
       around(tree, GAP, x, n, o => { if (!best || o.size > best.size) best = o; });
       return best && {x: best.x, n: best.n, y: height(best.x, best.n) - .4 + best.size * .97};
+    },
+    // The nearest trunk without low branches around (x, n): where, how thick at the height of a man, how tall the tree is.
+    trunk(x, n) {
+      let best = null;
+      around(tree, GAP, x, n, o => { const d = Math.hypot(o.x - x, o.n - n); if (o.wide && o.kind !== 'limba' && o.size > 8 && (!best || d < best.d)) best = {d, x: o.x, n: o.n, size: o.size, r: o.size * (.008 + .035 * o.wide)}; });
+      return best;
     },
     // Move a point out of stones that are too high to step on from height y, and out of tree trunks.
     push(p, gap, trunks, y = -Infinity) {
