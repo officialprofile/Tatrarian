@@ -1,4 +1,4 @@
-Głosy zwierząt i szum potoku to fragmenty tych nagrań, przefiltrowane i z wyrównaną głośnością.
+Głosy zwierząt, szum potoku i kroki to fragmenty tych nagrań, przefiltrowane i z wyrównaną głośnością.
 Fragmenty nagrań na licencji CC BY-SA są udostępnione na tej samej licencji.
 
 dunnock1.mp3: Paweł Sadkowski, CC0, https://www.inaturalist.org/sounds/1483080
@@ -45,3 +45,12 @@ lynx1.mp3, lynx2.mp3, lynx3.mp3: Aurelijus Narbutas, CC BY 4.0, https://www.inat
 eagle1.mp3, eagle2.mp3: Bubulcus, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Golden_eagle.ogg
 falcon1.mp3, falcon2.mp3: autor anonimowy, CC0, https://www.inaturalist.org/observations/188970662
 stream.mp3: potok Bystra w Zakopanem, GirlWithSoundRecorder, CC0, https://freesound.org/s/841365/
+step_grass.mp3: soundandmelodies, CC0, https://freesound.org/s/852318/
+step_forest.mp3: devy32, CC0, https://freesound.org/s/437455/
+step_gravel.mp3: simonjeffery13, CC0, https://freesound.org/s/750797/
+step_scree.mp3: Vrymaa, CC0, https://freesound.org/s/825854/
+step_rock.mp3: Vrymaa, CC0, https://freesound.org/s/770085/
+step_snow.mp3: msimmonsvoice, CC0, https://freesound.org/s/719624/
+step_ice.mp3: SoundsLikeYukon, CC0, https://freesound.org/s/732880/
+step_wade.mp3: ChristopherJngs, CC0, https://freesound.org/s/861369/
+step_floor.mp3: ralph.whitehead, CC0, https://freesound.org/s/565716/

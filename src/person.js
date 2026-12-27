@@ -1,100 +1,106 @@
-// The hiker's head and hands: sculpted finer than the body, with eyelids, living eyes and strands of hair.
+// The hiker's head and hands: an older man with fair hair and a short beard, sculpted finer than the body, with eyelids and living eyes.
 import * as T from 'three';
-import {sculpt, embody} from './creature.js';
+import {sculpt, embody, skinDepth} from './creature.js';
 import {LIGHT, AIR} from './shading.js';
 
 const {abs, hypot, max, min, sin, cos, sign, random, PI} = Math, smooth = T.MathUtils.smoothstep, lerp = T.MathUtils.lerp;
 // Everything is given relative to the middle of the head, in metres; x: to its left, z: forward.
-const O = [0, 1.65, .02], EYE = [.0315, -.001, .0645], BALL = .0121, both = make => [1, -1].flatMap(make);
+const O = [0, 1.65, .02], EYE = [.0315, 0, .0625], BALL = .0125, MELT = .008, both = make => [1, -1].flatMap(make);
 const part = (tag, a, b, r, s, more) => ({bone: 'head', tag, a: a.map((v, i) => v + O[i]), b: b?.map((v, i) => v + O[i]), r, s, ...more});
 
-const HEAD = [
-  part('skin', [0, .032, -.01], null, .083, [.885, 1, 1.07]),                                      // skull
-  part('skin', [0, .006, .012], null, .064, [.98, 1, 1]),                                          // face
-  part('skin', [0, -.03, .018], [0, -.074, .032], [.055, .036], [.95, 1, 1]),
-  part('skin', [0, -.17, -.026], [0, -.06, -.016], [.054, .046]),                                  // neck
-  part('skin', [0, -.0975, .07], null, .0135, [1.25, .85, 1]),                                    // chin
-  part('skin', [0, -.0635, .0612], null, .018, [1.15, .95, 1]),
-  part('skin', [0, .003, .0775], [0, -.031, .0945], [.0034, .0034]),                               // nose
-  part('skin', [0, -.0368, .0985], null, .0042, [1, .9, 1]),
-  part('skin', [0, -.0622, .0825], null, .003, [2, .8, .8]), part('skin', [0, -.0715, .0815], null, .0036, [1.9, .8, .8]),
+const FACE = [
+  part('skin', [0, .034, -.02], null, .08, [.925, 1, 1.19]),                                      // skull
+  part('skin', [0, .024, .028], null, .06, [1.06, 1.05, .97]),                                    // forehead
+  part('skin', [0, -.035, .026], null, .052, [1.06, 1.06, .98]),
+  part('skin', [-.03, .0195, .069], [.03, .0195, .069], .0112, [1, .72, 1.05]),                  // brow
+  part('skin', [0, -.17, -.032], [0, -.06, -.02], [.056, .052]),                                  // neck
+  part('skin', [0, -.056, .066], null, .021, [1.25, .8, 1]),                                      // above the mouth
+  part('skin', [0, -.098, .062], null, .021, [1.3, .85, .95]),                                    // chin
+  part('skin', [0, .013, .0825], [0, -.031, .1035], [.0055, .0078], [1, 1, 1.1], {fine: true}),   // nose
+  part('skin', [0, -.0345, .1045], null, .0095, [1.1, .86, 1], {fine: true}),
+  part('skin', [0, -.0722, .083], null, .005, [2.1, .75, 1], {fine: true}),                      // lower lip
   ...both(m => [
-    part('skin', [m * .0435, -.052, .0], [m * .017, -.091, .052], [.0125, .0125]),                 // jaw
-    part('skin', [m * .042, -.0235, .0425], null, .015, [1.1, .8, 1]),                            // cheekbone
-    part('skin', [m * .01, .0145, .0755], [m * .046, .0145, .0505], [.0052, .005]),                // brow
-    part('skin', [m * .0078, -.0398, .0888], null, .002, [.9, .9, 1.2]),                              // nostrils
-    part('skin', [m * .032, -.05, .034], null, .027, [.95, 1.1, .95]),                             // cheek
-    part('skin', [m * .0044, -.0455, .0925], null, .0026, [1, 1, 1.5], {cut: true}),
-    part('skin', [m * .0325, -.0015, .086], null, .0172, [1.12, .78, 1], {cut: true}),              // eye socket
-    // Ears.
-    part('ear', [m * .0765, .004, -.012], [m * .0735, -.024, -.004], [.0215, .0125], [.26, 1, .72], {group: 2}),
-    part('ear', [m * .0845, -.004, -.004], null, .0115, [.45, 1.25, .8], {group: 2, cut: true})
-  ]),
-  // Hair: a cap cut open over the face.
-  part('hair', [0, .0385, -.018], null, .0885, [.9, .965, 1.045], {group: 3}), part('hair', [0, .0, -.048], [0, -.055, -.042], [.071, .048], [.93, 1, .74], {group: 3}),
-  ...both(m => [part('hair', [m * .0665, .03, .012], [m * .07, -.01, .014], [.013, .004], [.6, 1, .8], {group: 3}),
-    part('hair', [m * .087, -.014, -.004], null, .021, [.8, 1.15, 1], {group: 3, cut: true})]),
-  part('hair', [0, -.028, .1], null, .0835, [.85, 1, .83], {group: 3, cut: true})
+    part('skin', [m * .018, .0215, .0805], [m * .035, .0255, .0765], .0036, undefined, {fine: true}),   // the ridge under an eyebrow
+    part('skin', [m * .054, -.055, .004], [m * .022, -.099, .05], [.0205, .019]),                  // jaw
+    part('skin', [m * .0425, -.017, .0475], null, .021, [1.05, .78, 1]),                           // cheekbone
+    part('skin', [m * .037, -.045, .044], null, .02, [1, 1, .95]),                                 // cheek
+    part('skin', [m * .0105, -.0365, .0935], null, .0062, [.95, .85, 1.15], {fine: true})           // nostrils
+  ])
 ];
-const TONE = Object.fromEntries(Object.entries({skin: '#d3a88c', red: '#bf7159', lips: '#a9665a', dark: '#93644f', stubble: '#96806f', hair: '#33211a', light: '#5e412c', lash: '#17100c'}).map(([k, v]) => [k, new T.Color(v)]));
+const depth = skinDepth(FACE, MELT);
+// How far forward the face reaches at x, y.
+function front(x, y) {
+  let near = .03, far = .125;
+  for (let i = 0; i < 11; i++) { const z = (near + far) / 2; if (depth([x + O[0], y + O[1], z + O[2]]) < 0) near = z; else far = z; }
+  return (near + far) / 2;
+}
+const HEAD = [...FACE,
+  ...both(m => [
+    part('skin', [m * .032, .001, .083], null, .017, [1.1, .55, 1], {cut: true}),                // eye socket
+    part('ear', [m * .08, .002, -.016], [m * .0755, -.032, -.006], [.021, .012], [.25, 1, .72], {group: 2}),
+    part('ear', [m * .089, -.006, -.008], null, .0125, [.45, 1.3, .78], {group: 2, cut: true}),
+    // Moustache and beard.
+    part('beard', [m * .004, -.0535, front(0, -.0535) - .003], [m * .0275, -.0615, front(.0275, -.0615) - .001], [.0074, .0046], [1, .95, .85], {group: -4}),
+    part('beard', [m * .0695, -.012, .001], [m * .067, -.046, .006], [.0078, .0095], [.68, 1, 1], {group: -5}),
+    part('beard', [m * .0615, -.054, .008], [m * .0265, -.101, .053], [.0165, .0195], undefined, {group: -5}),
+    part('beard', [m * .0375, -.0715, .0545], [m * .02, -.095, .0655], [.0095, .0125], undefined, {group: -5}),
+    // Hair: short at the sides, longer on top and combed back from the forehead.
+    part('hair', [m * .0635, .034, -.02], [m * .0665, .004, -.016], [.021, .0125], [.6, 1, 1.4], {group: -6}),
+    part('hair', [m * .036, -.004, -.058], [m * .026, -.048, -.054], [.036, .032], undefined, {group: -6})
+  ]),
+  part('beard', [0, -.103, .0645], null, .022, [1.45, .9, .92], {group: -5}),
+  part('beard', [-.014, -.0895, .0765], [.014, -.0895, .0765], .0095, [1, 1, .9], {group: -5}),
+  part('hair', [0, -.01, -.074], [0, -.05, -.06], [.05, .036], undefined, {group: -6}),
+  part('hair', [0, .044, -.03], null, .0815, [.955, .985, 1.13], {group: -6}),
+  part('hair', [-.028, .09, .036], [.036, .094, .03], [.0185, .0175], [1, .95, 1.3], {group: -6}), part('hair', [0, .1, -.002], null, .024, [1.75, .8, 1.5], {group: -6}),
+  part('hair', [0, .018, .1], null, .06, [1.02, .93, .96], {group: -6, cut: true}),
+  ...both(m => [part('hair', [m * .043, .054, .092], null, .034, [.9, .9, 1.2], {group: -6, cut: true})])
+];
+const TONE = Object.fromEntries(Object.entries({skin: '#ca9579', red: '#bd6450', lips: '#b57a69', dark: '#8a5a45', lash: '#2a1c16', hair: '#86673f', shade: '#48331d', beard: '#785a38'}).map(([k, v]) => [k, new T.Color(v)]));
 
-// Smooth lids around an almond-shaped opening, with lashes; appended to the head.
+// Smooth lids around a narrow opening; appended to the head. add(points, colours, how much each has the shading of the face)
 function lids(add) {
-  const steps = 44, rings = [[1, BALL - .0002, 'wet'], [1.03, BALL + .0012, 'rim'], [1.2, BALL + .0017, 'lid'], [1.5, BALL + .0014, 'lid'], [1.8, BALL + .0006, 'skin'], [2.3, BALL + .0002, 'skin']];
+  const steps = 40, rings = [[1, BALL - .0002], [1.05, BALL + .0012], [1.25, BALL + .0019], [1.5, BALL + .0017], [1.75, BALL + .0014], [2, BALL + .001], [2.3, BALL], [2.55, BALL]];
+  const own = [0, 0, .1, .3, .6, .85, 1, 1], rim = TONE.skin.clone().lerp(TONE.dark, .55);
   for (const m of [1, -1]) {
     // A point of the opening: f = 0..1 around it, k times its size, on a ball of radius r.
     const at = (f, k, r) => {
-      const a = f * 2 * PI, c = cos(a), s = sin(a), up = s > 0, wide = .0129 * k, high = (up ? .0049 : .0041) * (k < 1.1 ? k : 1.1 + (k - 1.1) * 1.75);
-      const x = c * wide + .0004, y = sign(s) * abs(s) ** 1.12 * high * (1 + .16 * c) + .0008 * c, d = min(.985, hypot(x, y) / r), z = Math.sqrt(1 - d * d) * r - max(0, k - 1.45) * max(0, c) * .009;
-      return [m * (EYE[0] + x), EYE[1] + y, EYE[2] + z];
+      const a = f * 2 * PI, c = cos(a), s = sin(a), wide = .0126 * min(k, .7 + k * .5), high = (s > 0 ? .0045 : .0033) * (k < 1.1 ? k : 1.1 + (k - 1.1) * 1.9);
+      // The outer corners hang a little.
+      const x = c * wide + .0004, y = sign(s) * abs(s) ** 1.15 * high - .0009 * c, d = min(.985, hypot(x, y) / r), z = EYE[2] + Math.sqrt(1 - d * d) * r, melt = smooth(k, 1.1, 2);
+      const p = [m * (EYE[0] + x), EYE[1] + y, z];
+      if (melt) p[2] = lerp(z, front(p[0], p[1]) - (k > 2.2 ? .0006 : 0), melt);
+      return p;
     };
     const grid = rings.map(([k, r]) => Array.from({length: steps}, (_, i) => at(i / steps, k, r)));
-    const hue = {wet: TONE.red.clone().lerp(TONE.skin, .45), rim: TONE.skin.clone().lerp(TONE.dark, .5), lid: TONE.skin.clone().lerp(TONE.dark, .22), skin: TONE.skin.clone().lerp(TONE.red, .1)};
     for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i < steps; i++) {
-      const own = [0, 0, .1, .6, 1, 1], q = (i + 1) % steps, up = i < steps / 2, tone = o => up && rings[o][2] === 'rim' ? hue.rim.clone().lerp(TONE.lash, .75) : hue[rings[o][2]];
+      const q = (i + 1) % steps, up = i < steps / 2, tone = o => o > 1 ? complexion(...grid[o][i]) : up ? rim.clone().lerp(TONE.lash, .8) : rim;
       const [a, b, c, d] = [grid[j][i], grid[j][q], grid[j + 1][i], grid[j + 1][q]];
       const put = (p, o) => add(p, o.map(tone), o.map(o => own[o]));
       m > 0 ? put([a, c, b], [j, j + 1, j]) : put([a, b, c], [j, j, j + 1]);
       m > 0 ? put([b, c, d], [j, j + 1, j + 1]) : put([b, d, c], [j, j + 1, j + 1]);
-    }
-    for (let i = 0; i < 60; i++) {
-      const up = i < 40, f = up ? .02 + i / 39 * .44 : .54 + (i - 40) / 19 * .4, a = at(f - .0012, 1.02, BALL + .0011), b = at(f + .0012, 1.02, BALL + .0011), out = cos(f * 2 * PI), l = up ? .0045 + .001 * sin(i * 2.7) : .0022;
-      const tip = [a[0] + m * out * l * .5, a[1] + (up ? l * .55 : -l * .5), a[2] + l * .8];
-      add([a, b, tip], [TONE.lash, TONE.lash, TONE.lash]);
-      add([b, a, tip], [TONE.lash, TONE.lash, TONE.lash]);
     }
   }
 }
 
 function append(geometry, build) {
   const position = [], tint = [], melt = [];
-  build((p, c, m = [0, 0, 0]) => { p.forEach((q, i) => { position.push(...q.map((v, k) => v + O[k])); tint.push(c[i].r, c[i].g, c[i].b); melt.push(m[i]); }); });
-  // Shared normals make the lids smooth.
-  const n = position.length / 3, normals = new Map(), key = i => position.slice(i * 3, i * 3 + 3).map(v => Math.round(v * 2e5)).join();
+  build((p, c, m) => { p.forEach((q, i) => { position.push(...q.map((v, k) => v + O[k])); tint.push(c[i].r, c[i].g, c[i].b); melt.push(m[i]); }); });
+  // Shared normals make the lids smooth; towards their outer edge they take the shading of the face.
+  const n = position.length / 3, normals = new Map(), place = i => position.slice(i * 3, i * 3 + 3), key = i => place(i).map(v => Math.round(v * 2e5)).join();
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
   g.computeVertexNormals();
-  for (let i = 0; i < n; i++) { const k = key(i), v = normals.get(k) || new T.Vector3(); v.add(new T.Vector3().fromBufferAttribute(g.attributes.normal, i)); normals.set(k, v); }
-  const normal = Array.from({length: n}, (_, i) => normals.get(key(i)).clone().normalize().toArray()).flat(), old = geometry.attributes, base = old.position.count;
-  // Towards their outer edge the lids take the colour and the shading of the face around them.
-  const known = new Map(), near = [...Array(base).keys()].filter(i => abs(old.position.getY(i) - O[1] - EYE[1]) < .035 && old.position.getZ(i) - O[2] > .03 && old.fur.getX(i) < .01);
-  const face = i => {
-    const k = key(i), sum = new Array(7).fill(0);
-    if (!known.has(k)) {
-      for (const j of near) {
-        const d = hypot(...[0, 1, 2].map(a => old.position.array[j * 3 + a] - position[i * 3 + a])), w = d < .012 ? Math.exp(-((d / .0035) ** 2)) : 0;
-        if (w) { for (let a = 0; a < 3; a++) { sum[a] += w * old.normal.array[j * 3 + a]; sum[a + 3] += w * old.tint.array[j * 3 + a]; } sum[6] += w; }
-      }
-      known.set(k, sum);
+  for (let i = 0; i < n; i++) { const k = key(i), v = normals.get(k) || normals.set(k, new T.Vector3()).get(k); v.add(new T.Vector3().fromBufferAttribute(g.attributes.normal, i)); }
+  const done = new Set(), normal = Array.from({length: n}, (_, i) => {
+    const k = key(i), v = normals.get(k), p = place(i), e = .002;
+    if (!done.has(k)) {
+      done.add(k);
+      v.normalize();
+      if (melt[i]) v.lerp(new T.Vector3(...[0, 1, 2].map(a => depth(p.map((q, j) => q + (j === a ? e : 0))) - depth(p.map((q, j) => q - (j === a ? e : 0))))).normalize(), melt[i]).normalize();
     }
-    return known.get(k);
-  };
-  melt.forEach((m, i) => {
-    const f = m && face(i);
-    if (!f || !f[6]) return;
-    const q = new T.Vector3(f[0], f[1], f[2]).normalize().multiplyScalar(m).add(new T.Vector3(...normal.slice(i * 3, i * 3 + 3)).multiplyScalar(1 - m)).normalize();
-    [q.x, q.y, q.z].forEach((v, a) => { normal[i * 3 + a] = v; tint[i * 3 + a] = lerp(tint[i * 3 + a], f[a + 3] / f[6], m); });
-  });
+    return v.toArray();
+  }).flat(), old = geometry.attributes, base = old.position.count;
   const join = (name, extra, Type, size) => { const a = new Type(old[name].array.length + extra.length); a.set(old[name].array); a.set(extra, old[name].array.length); geometry.setAttribute(name, new T.BufferAttribute(a, size)); };
   join('position', position, Float32Array, 3);
   join('normal', normal, Float32Array, 3);
@@ -105,25 +111,42 @@ function append(geometry, build) {
   geometry.setIndex([...geometry.index.array, ...Array.from({length: n}, (_, i) => base + i)]);
 }
 
+const BROW = TONE.hair.clone().lerp(TONE.shade, .85);
+// The colour of the skin at a point of the face.
+function complexion(x, y, z, ear) {
+  const m = abs(x), c = TONE.skin.clone(), near = (a, b, d, r) => max(0, 1 - hypot(m - a, y - b, z - d) / r), line = (at, wide) => 1 - smooth(abs(at), wide * .4, wide);
+  c.lerp(TONE.red, .28 * near(.042, -.026, .064, .034) + .3 * near(0, -.037, .108, .022) + (ear ? .3 : 0));
+  // The shade in the corners of the eyes, the lower lip, the line of the mouth.
+  c.lerp(TONE.dark, .4 * near(.0165, -.001, .068, .011));
+  if (z > .06) c.lerp(TONE.lips, .7 * smooth(.018 - m, 0, .006) * line(y + .0722, .005)).lerp(TONE.lash, .9 * smooth(.024 - m, 0, .004) * line(y + .0675 - m * m * 7, .003));
+  // Eyebrows.
+  const mid = lerp(.0205, .0265, smooth(m, .014, .034)) - .0065 * smooth(m, .036, .053), thick = lerp(.0055, .0028, smooth(m, .026, .054));
+  if (z > .04) c.lerp(BROW, .95 * smooth(m, .011, .017) * (1 - smooth(m, .05, .056)) * (1 - smooth(abs(y - mid), thick * .5, thick * 1.25)));
+  // Wrinkles: two across the forehead, some by the eyes.
+  if (z > .03) c.lerp(TONE.dark, .4 * smooth(.036 - m, 0, .014) * (line(y - .047 - .003 * cos(m * 60), .0026) + line(y - .059 - .003 * cos(m * 60), .0026)));
+  if (m > .049 && m < .064) c.lerp(TONE.dark, .5 * (line(y - .003 - (m - .049) * .45, .0022) + line(y + .0035 + (m - .049) * .35, .0022)));
+  return c;
+}
+// Hair has no sharp edge: colours and shading run into each other from one vertex to the next.
+function soften({index, attributes}) {
+  for (const name of ['tint', 'tint', 'normal', 'normal']) {
+    const {array} = attributes[name], sum = Float32Array.from(array), count = new Float32Array(array.length / 3).fill(1);
+    for (let i = 0; i < index.count; i++) {
+      const a = index.getX(i), b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+      for (let k = 0; k < 3; k++) sum[a * 3 + k] += array[b * 3 + k];
+      count[a]++;
+    }
+    for (let i = 0; i < array.length; i++) array[i] = sum[i] / count[i / 3 | 0];
+  }
+}
 function carve() {
-  const made = sculpt({bones: [{name: 'head', parent: null, at: [0, 1.56, .02]}], parts: HEAD, cell: .003, blend: .0072, paint(q, n, tag) {
-    const [x, y, z] = q.map((v, i) => v - O[i]), m = abs(x), c = new T.Color(), speck = sin(x * 1900) * sin(y * 2300) * sin(z * 2100);
-    if (tag === 'hair') return [c.copy(TONE.hair).lerp(TONE.light, .3 + .3 * sin(x * 170 + y * 60) * sin(z * 130) + .25 * speck), min(1, .3 + hypot(y - .02, max(0, .06 - z)) * 9)];
-    c.copy(TONE.skin).offsetHSL(0, 0, speck * .01);
-    const near = (a, b, d, r) => max(0, 1 - hypot(m - a, y - b, z - d) / r);
-    c.lerp(TONE.red, .3 * near(.043, -.032, .055, .034) + .35 * near(0, -.037, .1, .018) + (tag === 'ear' ? .25 : 0));
-    // Shaved in the morning.
-    if (z > -.01 && tag === 'skin') c.lerp(TONE.stubble, .38 * smooth(-y, .046, .066) * smooth(y, -.13, -.11));
-    // Lips, darker where they meet and in the corners.
-    const from = y + .0668, rim = from > 0 ? from / (.0063 * max(.02, 1 - (m / .0245) ** 2) * (1 - .16 * max(0, 1 - m / .005))) : -from / (.0074 * max(.02, 1 - (m / .0225) ** 2));
-    if (z > .066 && m < .0245) c.lerp(TONE.lips, .8 * (1 - smooth(rim, .7, 1.15))).lerp(TONE.lash, .62 * (1 - smooth(abs(from), .0004, .0024)));
-    if (hypot(m - .0046, y + .0462, (z - .094) * .6) < .0036) c.lerp(TONE.lash, .7);
-    // Shade in the corners of the eyes.
-    c.lerp(TONE.dark, .45 * near(.0165, -.002, .068, .01) + .28 * near(EYE[0], .009, .07, .011) + .16 * near(.027, -.013, .07, .01));
-    const arch = .0165 + .0048 * smooth(m, .012, .035) - .0055 * smooth(m, .037, .052), brow = smooth(m, .009, .013) * (1 - smooth(m, .044, .053)) * (1 - smooth(abs(y - arch), .0014, .0046));
-    if (brow > .08 && z > .035) return [c.lerp(TONE.hair, .8 * brow), .2 * brow];
-    return [c, 0];
+  const made = sculpt({bones: [{name: 'head', parent: null, at: [0, 1.56, .02]}], parts: HEAD, cell: .0028, blend: MELT, paint(q, n, tag) {
+    const [x, y, z] = q.map((v, i) => v - O[i]), m = abs(x);
+    if (tag === 'hair') return [TONE.hair.clone().lerp(TONE.shade, .2 + (.2 * sin(x * 330 + sin(z * 40) * 1.5) + .16 * sin(x * 790 + z * 60)) * smooth(y, .02, .07) * smooth(z, -.09, .02) + .06 * sin(x * 210 + sin(y * 70 + x * 40) * 2) + .5 * smooth(-y, -.05, .05)), 0];
+    if (tag === 'beard') return [TONE.beard.clone().lerp(TONE.shade, .1 + .12 * sin(x * 700 + y * 90) + .3 * smooth(m, .045, .07)), 0];
+    return [complexion(x, y, z, tag === 'ear'), 0];
   }});
+  soften(made.geometry);
   append(made.geometry, lids);
   return made;
 }
@@ -148,7 +171,7 @@ const eyeFragment = `${LIGHT} ${AIR} uniform vec3 hue; uniform float lit; varyin
     vec3 p = normalize(vRest), n = normalize(vNormal), v = normalize(cameraPosition - vWorld);
     float r = acos(clamp(p.z, -1., 1.)), a = atan(p.y, p.x) + 3.1416, pixel = fwidth(r);
     // White with a warm corner; iris with fibres and a dark rim; pupil.
-    vec3 c = mix(vec3(.66, .64, .61), vec3(.55, .36, .31), smoothstep(.7, 1.2, r));
+    vec3 c = mix(vec3(.54, .52, .5), vec3(.48, .33, .29), smoothstep(.7, 1.2, r));
     float k = a * 11.1408, i = floor(k), fibre = mix(hash(i), hash(mod(i + 1., 70.)), smoothstep(0., 1., fract(k)));
     vec3 iris = hue * (.6 + .8 * fibre) * mix(1.45, .75, smoothstep(.2, .46, r));
     iris = mix(iris, vec3(.25, .15, .06), .6 * smoothstep(.33, .2, r)) * (1. - .8 * smoothstep(.41, .5, r));
@@ -166,8 +189,8 @@ const eyeFragment = `${LIGHT} ${AIR} uniform vec3 hue; uniform float lit; varyin
 let shape, palms;
 export function head(uniforms) {
   shape ??= carve();
-  const it = embody(shape, uniforms, {shells: 12, hair: .015, density: 900, skin: 1}), {joints: {head: bone}} = it;
-  const ball = new T.SphereGeometry(BALL, 28, 20), white = new T.ShaderMaterial({uniforms: {...uniforms, lit: it.own.lit, hue: {value: new T.Color('#5b7a80')}}, vertexShader: eyeVertex, fragmentShader: eyeFragment});
+  const it = embody(shape, uniforms, {skin: 1}), {joints: {head: bone}} = it;
+  const ball = new T.SphereGeometry(BALL, 28, 20), white = new T.ShaderMaterial({uniforms: {...uniforms, lit: it.own.lit, hue: {value: new T.Color('#5f7f96')}}, vertexShader: eyeVertex, fragmentShader: eyeFragment});
   // A lid that closes over the ball for a blink.
   const lid = new T.SphereGeometry(BALL + .0006, 20, 8, 0, PI * 2, 0, PI / 2), cover = new T.ShaderMaterial({side: T.DoubleSide, uniforms: {...uniforms, lit: it.own.lit, hue: {value: TONE.skin.clone().lerp(TONE.dark, .22)}},
     vertexShader: eyeVertex, fragmentShader: `${LIGHT} ${AIR} uniform vec3 hue; uniform float lit; varying vec3 vRest, vNormal, vWorld;

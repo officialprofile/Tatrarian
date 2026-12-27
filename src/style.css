@@ -36,8 +36,8 @@ button{cursor:pointer;border:0;background:none}
 .night .label b{color:inherit}
 #month option{color:#1a1816}
 
-#finder,#tools,#info,#mapBox,#forward,#skyPanel,#nameMenu,#modes,#trailMenu,#zenEnd,#gallery{position:fixed}
-#finder,#tools,#info,#skyPanel,#nameMenu,#modes,#trailMenu,#mapBox,#mapClose,#forward,#zenEnd{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
+#finder,#tools,#info,#mapBox,#forward,#skyPanel,#nameMenu,#modes,#trailMenu,#species,#zenEnd,#gallery{position:fixed}
+#finder,#tools,#info,#skyPanel,#nameMenu,#modes,#trailMenu,#species,#mapBox,#mapClose,#forward,#zenEnd{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
 #compass{position:fixed;top:14px;left:14px;width:58px;height:58px;border-radius:999px;pointer-events:none;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
 #compass path{stroke:var(--muted);stroke-width:2;fill:none}
 #compass .north{fill:#d8453a;stroke:none}
@@ -140,6 +140,25 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 #flow .off{fill:currentColor;stroke-width:2}
 #flow[aria-pressed=true]{background:var(--chosen);color:#fff}
 
+#species{z-index:4;left:50%;transform:translateX(-50%);bottom:70px;width:min(760px,calc(100vw - 530px));max-height:calc(100vh - 150px);display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:26px;background:var(--strong)}
+#species .kinds{display:flex;flex-wrap:wrap;gap:5px}
+#species .kinds button{padding:7px 14px;border-radius:999px;background:var(--paper-2)}
+#species .kinds button[aria-checked=true]{background:var(--on);color:var(--paper)}
+#species .tiles{overflow:auto;display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;border-radius:14px}
+#species .tiles button{position:relative;border-radius:14px;overflow:hidden;background:var(--paper-2);text-align:left}
+#species .tiles img{width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 30%;display:block}
+#species .tiles span{position:absolute;inset:auto 0 0;padding:20px 9px 7px;font-size:11.5px;line-height:1.2;color:#fff;background:linear-gradient(transparent,#000000a6)}
+#card .tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:11px}
+#card .tags span{padding:3px 10px;border-radius:999px;background:var(--paper-2);font-size:11px}
+#card .mountain{display:block;width:100%;max-width:260px;margin-top:13px}
+#card .mountain path{fill:none;stroke:var(--ink);stroke-width:.7;stroke-dasharray:2 2}
+#card .mountain text{font-size:9.5px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:2.4px;stroke-linejoin:round}
+#card .year{display:grid;grid-template-columns:auto repeat(12,1fr);gap:3px 2px;align-items:center;margin-top:12px;font-size:10.5px}
+#card .year span{padding-right:6px}
+#card .year i{height:9px;border-radius:3px;background:var(--paper-2)}
+#card .year i.on{background:var(--chosen)}
+#card .year b{font-weight:400;font-size:9px;text-align:center;color:var(--muted)}
+#card .year b.now{border-radius:999px;background:var(--on);color:var(--paper)}
 #nameMenu{z-index:3;left:50%;transform:translateX(-50%);bottom:70px;width:min(430px,calc(100vw - 16px));padding:14px;border-radius:26px;display:grid;gap:12px}
 #amount{display:flex;gap:2px;padding:2px;border-radius:999px;background:var(--paper-2)}
 #amount button{flex:1;padding:7px;border-radius:999px}
@@ -179,8 +198,8 @@ body:not(.zen) #zenEnd{display:none}
 .zen:not(.awake) #scene{cursor:none}
 .zen #forward{opacity:.35}
 @media (max-height:780px){#finder{max-height:calc(100vh - 100px)}body:has(#card:not([hidden])) #mapBox:not(.big){display:none}}
-@media (max-width:1220px){#tools{left:auto;right:14px;transform:none;max-width:calc(100vw - 198px)}#nameMenu,#modes,#trailMenu{left:auto;right:14px;transform:none}#mapBox{bottom:76px}#mapBox.big{bottom:76px}}
-@media (max-width:900px){#here{top:72px;max-width:calc(100vw - 32px)}}
+@media (max-width:1220px){#tools{left:auto;right:14px;transform:none;max-width:calc(100vw - 198px)}#nameMenu,#modes,#trailMenu,#species{left:auto;right:14px;transform:none}#species{width:min(760px,calc(100vw - 210px))}#mapBox{bottom:76px}#mapBox.big{bottom:76px}}
+@media (max-width:900px){#here{top:72px;max-width:calc(100vw - 32px)}#tools{flex-wrap:wrap;justify-content:flex-end;border-radius:24px}#nameMenu,#modes,#trailMenu,#species{bottom:116px}}
 @media (max-width:640px){
   #tools{left:8px;right:8px;max-width:none;bottom:14px;justify-content:center;flex-wrap:wrap;border-radius:24px}
   #tools{gap:2px}
@@ -190,7 +209,7 @@ body:not(.zen) #zenEnd{display:none}
   #pet span,#enter span{position:absolute;clip-path:inset(50%)}
   #tools .opens::after{display:none}
   #modes,#trailMenu{left:8px;right:8px;bottom:72px;justify-content:center}
-  #nameMenu{left:8px;right:8px;width:auto;bottom:72px}
+  #nameMenu,#species{left:8px;right:8px;width:auto;bottom:72px}
   #skyPanel{bottom:auto;top:78px;left:auto;right:8px;transform:scale(.9);transform-origin:top right}
   #mapBox,#mapBox.big{bottom:auto;top:14px;left:8px;right:auto}
   #map{width:108px}
@@ -203,3 +222,4 @@ body:not(.zen) #zenEnd{display:none}
   #gallery{padding:20px 12px}
   #gallery .back,#gallery .next{top:auto;bottom:18px}
 }
+@media (max-width:460px){#nameMenu,#modes,#trailMenu,#species{bottom:108px}#finder{max-height:calc(100vh - 124px)}}

@@ -118,29 +118,6 @@ def photographs(places, title, chosen={}):
     return {i: [n, w, h, author(a), c] for i, n in of.items() if known.get(n) for w, h, a, c in [known[n]] if free.match(c)}
 
 
-# Photographs for plants whose article opens with an old drawing or a small picture.
-CHOSEN = {'Chamaenerion angustifolium': 'Chamerion angustifolium Wierzbówka kiprzyca 2023-08-22 Dolina Kościeliska 04.jpg',
-          'Gentiana asclepiadea': 'Gentiana asclepiadea Goryczka trojeściowa 2023-08-25 Dolina Roztoki 02.jpg',
-          'Carlina acaulis': 'Dziewięćsił bezłodygowy w Tatrach, 20210906 1248 2411.jpg',
-          'Picea abies': '2019 Dolina Gąsienicowa, świerk.jpg',
-          'Larix decidua': '2022 Modrzew europejski w Górach Bystrzyckich, w Sudetach 1.jpg',
-          'Pinus cembra': 'Tatry – limba (Pinus cembra) nad Morskim Okiem.jpg',
-          'Abies alba': 'Abies alba Silesian Beskids.jpg',
-          'Fagus sylvatica': 'Fagus sylvatica Buk zwyczajny 2024-05-01 Wleń 09.jpg',
-          'Acer pseudoplatanus': 'Atlas roslin pl Klon jawor 1264 6199.jpg',
-          'Sorbus aucuparia': '20130921Sorbus aucuparia1.jpg'}
-
-
-def plants():
-    """plants.json: a photograph for every flower and tree that the app describes, by its Latin name."""
-    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
-    latin = [n for f in ('flowers.js', 'trees.js', 'lakelife.js') for n in re.findall(r"latin: '([^']+)'", open(os.path.join(src, f)).read())]
-    photo = photographs([{} for _ in latin], dict(enumerate(latin)), {i: CHOSEN[n] for i, n in enumerate(latin) if n in CHOSEN})
-    with open(os.path.join(OUT, 'plants.json'), 'w') as f:
-        json.dump({n: photo[i] for i, n in enumerate(latin) if i in photo}, f, ensure_ascii=False, separators=(',', ':'))
-    print('plants with a photograph', len(photo), 'of', len(latin))
-
-
 def main():
     places = json.load(open(os.path.join(OUT, 'places.json')))
     title = {}                                           # place index -> Polish article
@@ -186,7 +163,6 @@ def main():
             p['i'] = photo[i]
     with open(os.path.join(OUT, 'places.json'), 'w') as f:
         json.dump(places, f, ensure_ascii=False, separators=(',', ':'))
-    plants()
     print('described', sum('d' in p for p in places), 'with a photograph', len(photo), 'of', len(places))
 
 

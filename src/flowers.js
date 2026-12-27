@@ -75,9 +75,8 @@ const GREEN = '#4c7330', DARK = '#2f5423', PALE = '#7f9b5c';
 
 // months: when it blooms; at: where, from {height, grass, wood, stony, wet}; drift: size of its patches (m) and how much of the ground they take.
 export const FLOWERS = {
-  crocus: {n: 'Krokus (szafran spiski)', latin: 'Crocus scepusiensis', months: [3, 4, 5], drift: [26, .5], gap: .55,
+  crocus: {months: [3, 4, 5], drift: [26, .5], gap: .55,
     at: e => e.grass && e.height > 820 && e.height < 1650, spot: '#8f63c9',
-    d: 'Zakwita zaraz po stopnieniu śniegu. Najsłynniejsze krokusowe łąki są na Polanie Chochołowskiej; wyrosły tam dzięki dawnemu wypasowi owiec.',
     draw: s => s.clump(6, .17, (p, k, a) => {
       const top = shift(p, sin(a) * .008, .062 * k, cos(a) * .008);
       s.stem(p, top, .0022, '#d9d3e6');
@@ -86,9 +85,8 @@ export const FLOWERS = {
       s.stem(top, shift(top, 0, .03 * k, 0), .0032, '#f08a10');
       for (let i = 0; i < 3; i++) s.petal(p, a + i * 2.1, .1, .005, 1.05, GREEN, GREEN, .5);
     })},
-  pasque: {n: 'Sasanka alpejska', latin: 'Pulsatilla alba', months: [5, 6], drift: [19, .33], gap: .95,
+  pasque: {months: [5, 6], drift: [19, .33], gap: .95,
     at: e => e.grass && e.height > 1450 && e.height < 2200, spot: '#f1efe6',
-    d: 'Biały kwiat hal. Po przekwitnięciu zostaje srebrzysta, włochata główka owoców.',
     draw: s => s.clump(3, .13, (p, k, a) => {
       const top = shift(p, .01, .17 * k, 0);
       s.stem(p, top, .003, '#8c8a62');
@@ -97,9 +95,8 @@ export const FLOWERS = {
       s.ring(shift(p, 0, .09 * k, 0), 5, .05, .013, .5, DARK, GREEN, {turn: a});
       s.ring(p, 5, .09, .022, .55, DARK, GREEN, {turn: a + 1, curl: .5});
     })},
-  gentian: {n: 'Goryczka wiosenna', latin: 'Gentiana verna', months: [5, 6, 7], drift: [13, .3], gap: .8,
+  gentian: {months: [5, 6, 7], drift: [13, .3], gap: .8,
     at: e => (e.grass || e.stony) && e.height > 1000 && e.height < 2200, spot: '#1c3fd0',
-    d: 'Jej szafirowy kolor należy do najczystszych błękitów wśród kwiatów. Otwiera się tylko w słońcu.',
     draw: s => s.clump(7, .09, (p, k, a) => {
       const top = shift(p, 0, .05 * k, 0);
       s.stem(p, shift(p, 0, .025, 0), .002, DARK);
@@ -107,9 +104,8 @@ export const FLOWERS = {
       s.ring(top, 5, .017, .013, .12, '#f4f6ff', '#1e45e0', {turn: a});
       s.ring(p, 4, .028, .011, .3, DARK, GREEN, {turn: a});
     })},
-  globe: {n: 'Pełnik alpejski', latin: 'Trollius altissimus', months: [5, 6, 7], drift: [15, .42], gap: .9,
+  globe: {months: [5, 6, 7], drift: [15, .42], gap: .9,
     at: e => e.grass && e.wet && e.height > 850 && e.height < 1900, spot: '#f4c611',
-    d: 'Złote kule rosną nad potokami i na mokrych łąkach. Do środka wciskają się małe muchówki, które go zapylają.',
     draw: s => s.clump(3, .14, (p, k, a) => {
       const top = shift(p, sin(a) * .03, .4 * k, cos(a) * .03);
       s.stem(p, top, .0034, GREEN);
@@ -117,9 +113,8 @@ export const FLOWERS = {
       s.leaves(shift(p, 0, .2 * k, 0), 4, .08, .03, .5, a, .8);
       s.leaves(p, 5, .17, .055, 1, a, 1.3);
     })},
-  leopard: {n: 'Omieg górski', latin: 'Doronicum austriacum', months: [6, 7, 8], drift: [17, .33], gap: 1,
+  leopard: {months: [6, 7, 8], drift: [17, .33], gap: 1,
     at: e => (e.grass || e.stony || e.wood && e.wet) && e.height > 1100 && e.height < 2000 && (e.wet || e.stony), spot: '#f7c51c',
-    d: 'Wysoka żółta „stokrotka” z ziołorośli nad potokami i ze żlebów.',
     draw: s => s.clump(4, .18, (p, k, a) => {
       const top = shift(p, sin(a) * .05, .5 * k, cos(a) * .05);
       s.stem(p, top, .0036, GREEN);
@@ -127,9 +122,8 @@ export const FLOWERS = {
       s.dome(top, .0115, '#b9760a');
       for (let i = 0; i < 4; i++) s.blade(shift(p, sin(a) * .05 * (.16 + .18 * i), (.08 + .09 * i) * k, cos(a) * .05 * (.16 + .18 * i)), a + i * 2.2, .13 - .02 * i, .05, .7, DARK, GREEN, 1);
     })},
-  bellflower: {n: 'Dzwonek alpejski', latin: 'Campanula alpina', months: [6, 7, 8], drift: [15, .34], gap: .9,
+  bellflower: {months: [6, 7, 8], drift: [15, .34], gap: .9,
     at: e => (e.grass || e.stony) && e.height > 1500 && e.height < 2400, spot: '#7f7fe0',
-    d: 'Niski, włochaty dzwonek z granitowych hal, endemit Karpat i wschodnich Alp.',
     draw: s => s.clump(3, .09, (p, k, a) => {
       const top = shift(p, 0, .12 * k, 0);
       s.stem(p, top, .0022, PALE);
@@ -140,9 +134,8 @@ export const FLOWERS = {
       }
       s.ring(p, 6, .055, .009, .4, GREEN, PALE, {turn: a});
     })},
-  fireweed: {n: 'Wierzbówka kiprzyca', latin: 'Chamaenerion angustifolium', months: [7, 8], drift: [22, .24], gap: .95,
+  fireweed: {months: [7, 8], drift: [22, .24], gap: .95,
     at: e => (e.grass || e.wood && e.open) && e.height > 750 && e.height < 1650, spot: '#d0408f',
-    d: 'Pierwsza zarasta wiatrołomy i zręby. Z jej liści robiono napar podobny do herbaty.',
     draw: s => s.clump(4, .22, (p, k, a) => {
       const lean = [sin(a) * .1, cos(a) * .1], on = t => shift(p, lean[0] * t, 1.05 * k * t, lean[1] * t);
       s.stem(p, on(.6), .0036, '#6a5636');
@@ -154,9 +147,8 @@ export const FLOWERS = {
       }
       for (let i = 0; i < 16; i++) s.blade(on(.08 + i * .028), i * 2.4 + a, .14, .02, .55, DARK, GREEN, .9);
     })},
-  edelweiss: {n: 'Szarotka alpejska', latin: 'Leontopodium alpinum', months: [7, 8, 9], drift: [11, .16], gap: 1.1,
+  edelweiss: {months: [7, 8, 9], drift: [11, .16], gap: 1.1,
     at: e => e.stony && e.height > 1450 && e.height < 2100, spot: '#ece9dc',
-    d: 'Symbol gór, w Tatrach rzadka i pod ścisłą ochroną. Biały filc na listkach chroni ją przed słońcem i wysychaniem.',
     draw: s => s.clump(4, .08, (p, k, a) => {
       const top = shift(p, 0, .1 * k, 0);
       s.stem(p, top, .0025, '#a9ad90');
@@ -164,9 +156,8 @@ export const FLOWERS = {
       for (let i = 0; i < 6; i++) s.dome(shift(top, sin(i) * .006 * (i > 0), .002, cos(i) * .006 * (i > 0)), .0038, '#cdb75a', 1);
       s.ring(p, 5, .04, .007, .6, '#8b9670', '#a3ab88', {turn: a});
     })},
-  thistle: {n: 'Dziewięćsił bezłodygowy', latin: 'Carlina acaulis', months: [7, 8, 9, 10], drift: [16, .2], gap: 1.3,
+  thistle: {months: [7, 8, 9, 10], drift: [16, .2], gap: 1.3,
     at: e => e.grass && e.height > 850 && e.height < 1750, spot: '#ddd8c6',
-    d: 'Srebrna gwiazda przy ziemi. Zamyka się przed deszczem, więc górale czytali z niej pogodę; jej kształt jest wzorem w góralskiej snycerce.',
     draw: s => {
       for (const [r, c, l] of [[.052, '#f2efe4', .2], [.045, '#dcd7c6', .42]]) s.ring([0, .022, 0], 22, r, .0062, l, '#b9ac8c', c, {turn: r * 90});
       s.dome([0, .024, 0], .023, '#8f7a55', .45);
@@ -176,9 +167,8 @@ export const FLOWERS = {
         for (const e of [-1, 1]) for (const t of [.05, .08, .105]) s.petal([sin(a) * t, .02, cos(a) * t], a + e * 1.1, .026, .009, .3, DARK, '#6b8a50');
       }
     }},
-  willow: {n: 'Goryczka trojeściowa', latin: 'Gentiana asclepiadea', months: [8, 9, 10], drift: [18, .36], gap: 1,
+  willow: {months: [8, 9, 10], drift: [18, .36], gap: 1,
     at: e => (e.grass || e.wood) && e.height > 850 && e.height < 1700, spot: '#3346c4',
-    d: 'Kwitnie jako jedna z ostatnich, na skraju lasu i w borówczyskach. Jej granatowe kielichy zapowiadają w Tatrach jesień.',
     draw: s => s.clump(4, .1, (p, k, a) => {
       const on = t => shift(p, sin(a) * .22 * t * t, .42 * k * t * (1.15 - .15 * t), cos(a) * .22 * t * t);
       for (let i = 0; i < 5; i++) s.stem(on(i / 5), on((i + 1) / 5), .0026, '#5a5a36');

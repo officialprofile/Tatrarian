@@ -12,6 +12,7 @@ const COVER = [null, [.05, .085, .035, 0], [.085, .13, .045, 0], [.098, .152, .0
   [.12, .13, .07, 1], [.105, .145, .05, 0], [.13, .13, .09, .45]], YARD = [.17, .165, .13, 0];
 const byHeight = e => e < 950 ? COVER[3] : e < 1500 ? COVER[1] : e < 1800 ? COVER[2] : e < 2250 ? COVER[3] : COVER[5];
 const FAR = [[700, 1], [1900, 2], [5200, 4], [13000, 8], [Infinity, 16]];   // [distance, mesh step in cells]
+const TRACE = [[900, 1024], [1900, 512], [6000, 256], [Infinity, 0]];      // [distance, pixels of a tile's trails]
 const DETAIL = 5200, FORGET = 9000, DEEPEST = 82;
 // Tiles with rock have a 2.5 m grid as well (see detail.js): within ROCKY metres it is loaded, and drawn in blocks, those within CLOSE metres in full.
 const ROCKY = 1900, CLOSE = 600, BLOCKS = 4;
@@ -30,7 +31,7 @@ const vertexShader = `
 const fragmentShader = `
   ${LIGHT} ${AIR} ${ROCK} ${WATER.replace('reliefMap, slopes;', 'reliefMap;')} ${PAVING}
   uniform sampler2D relief, ground, trails, ways;
-  uniform vec4 frame, lines; uniform vec3 film; uniform float trailsOn, trailsNear;
+  uniform vec4 frame, lines, traced; uniform vec3 film; uniform float trailsOn, trailsNear, reach;
   varying vec3 vWorld; varying vec2 vUv;
   #ifdef HOLLOW
     // Mouths of caves: place and direction (sine, cosine), height of the floor, half the width, height; see mouth() in caves.js.
@@ -92,7 +93,7 @@ const fragmentShader = `
     vec3 nn = normalize(mix(nr, n, snow * .7));
 
     // Roads and water: see GROUND in lines.js.
-    vec4 way = texture2D(ways, lineUv), trail = texture2D(trails, lineUv);
+    vec4 way = texture2D(ways, lineUv), trail = texture2D(trails, vUv * traced.xy + traced.zw);
     float road = max(way.r, way.g), rail = min(way.b, min(way.r, way.g)), stream = way.b * (1. - road);
     if (road > .01) {
       float loose = min(way.r, way.g) / road, hard = max(way.r - way.g, 0.) / road;
@@ -135,13 +136,17 @@ const fragmentShader = `
     // Close up the painted line narrows to a trodden path, with worn paint of its colour if that is to stay; far off it is the map colour.
     // Without the colours only the trodden path itself is left.
     float drawn = smoothstep(60., 450., d);
+    // Metres from the middle of the trail; from afar the line is equally wide everywhere on the screen, with a pale rim.
+    float off = (1. - trail.a) * reach, broad = clamp(d * .0022, 1.5, 45.), soft = max(fwidth(off), .2 * broad) * .6;
+    float line = smoothstep(broad * 1.45 + soft, broad * 1.45 - soft, off);
+    trail.rgb = mix(vec3(.905, .88, .807), trail.rgb, smoothstep(broad + soft, broad - soft, off));
     vec4 gravel = texture2D(grain, p.xz / 9.);
     float worn = smoothstep(.4, .66, texture2D(grain, p.xz / 3.1).a * .6 + gravel.a * .4);
     // trailsNear: 0 the colour fades from afar, 1 only a few steps away, 2 never.
     float far = max(drawn, (trailsNear > 1.5 ? 1. : trailsNear * smoothstep(5., 25., d)) * (.15 + .7 * worn)) * trailsOn;
     vec3 path = mix(vec3(.2, .165, .12) * (.35 + .5 * fine.b + .7 * gravel.a), trail.rgb * mix(.14 + .2 * fine.b + .3 * gravel.a, 1., drawn), far);
     color = mix(color, path * (sunColor * .7 * mix(max(dot(n, sunDir), 0.) * lit, 1., far) + skyColor * .8 + .04 * far * (1. - .8 * night)),
-      mix(smoothstep(.84, 1., trail.a) * (1. - road * (1. - far)), trail.a, drawn) * mix(1. - .75 * smoothstep(200., 2500., d), 1., trailsOn) * (1. - snow * (1. - far) * .7));
+      mix(smoothstep(2., 1.4, off) * (1. - road * (1. - far)), line, drawn) * mix(1. - .75 * smoothstep(200., 2500., d), 1., trailsOn) * (1. - snow * (1. - far) * .7));
 
     if (wet * full > 0. && d > 450. && inLake.x <= 0.) {
       vec4 w = lake(p, 4.);
@@ -287,7 +292,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
     return geometry(b.x, b.n, n, cell / k, 6, (u, v) => grid[(b.v * n + v + 1) * w + b.u * n + u + 1], rock);
   }
 
-  const whole = {...surface(overview.height, overview.cover, overview.level, bw, 0, bw, bh, coarse * cell), ...painter(0, 0, width, depth, 4096)};
+  const whole = {...surface(overview.height, overview.cover, overview.level, bw, 0, bw, bh, coarse * cell), ways: painter.ways(0, 0, width, depth, 4096), trails: painter.trails(0, 0, width, depth, 4096)};
   uniforms.extent.value.set(width, depth);
   // Relief with the forest on top, for the mirror images in the lakes.
   const tops = new Uint16Array(bw * bh);
@@ -304,7 +309,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
   const chunks = [];
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
-      const c = {i, j, x: i * size, n: j * size, step: 0, pixels: 0, look: 0, own: null, painted: null, lake: null, blocks: null};
+      const c = {i, j, x: i * size, n: j * size, step: 0, pixels: 0, trace: 0, look: 0, own: null, ways: null, trails: null, lake: null, blocks: null};
       // The overview textures seen through this chunk's window.
       const scale = [size / (bw * coarse * cell), size / (bh * coarse * cell)];
       c.frame = new T.Vector4(...scale, (c.x / coarse / cell + .5) / bw, (c.n / coarse / cell + .5) / bh);
@@ -312,7 +317,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
       const material = new T.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...uniforms,
         origin: {value: new T.Vector2(c.x, c.n)}, size: {value: size},
         relief: {value: whole.relief}, ground: {value: whole.ground}, frame: {value: c.frame},
-        trails: {value: whole.trails}, ways: {value: whole.ways}, lines: {value: c.lines}}});
+        trails: {value: whole.trails[0]}, reach: {value: whole.trails[1]}, traced: {value: c.lines}, ways: {value: whole.ways}, lines: {value: c.lines}}});
       c.mesh = new T.Mesh(new T.BufferGeometry(), material);
       c.mesh.visible = false;
       c.mesh.matrixAutoUpdate = false;
@@ -389,13 +394,19 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
   }
   function paint(c, pixels) {
     const u = c.mesh.material.uniforms;
-    c.painted?.trails.dispose();
-    c.painted?.ways.dispose();
-    c.painted = pixels ? painter(c.x, c.n, size, size, pixels) : null;
-    u.trails.value = (c.painted || whole).trails;
-    u.ways.value = (c.painted || whole).ways;
+    c.ways?.dispose();
+    c.ways = pixels ? painter.ways(c.x, c.n, size, size, pixels) : null;
+    u.ways.value = c.ways || whole.ways;
     u.lines.value = pixels ? full : c.lines;
     c.pixels = pixels;
+  }
+  function trace(c, pixels) {
+    const u = c.mesh.material.uniforms;
+    c.trails?.[0].dispose();
+    c.trails = pixels ? painter.trails(c.x, c.n, size, size, pixels) : null;
+    [u.trails.value, u.reach.value] = c.trails || whole.trails;
+    u.traced.value = pixels ? full : c.lines;
+    c.trace = pixels;
   }
 
   // Call every frame with the points that matter (where you are, where you are going);
@@ -422,9 +433,11 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
         api.sharpen(c.i, c.j);
       }
       const step = FAR.find(([d]) => c.d < d)[1], pixels = c.d < 160 ? 2048 : c.d < 700 ? 1024 : c.d < 1900 ? 512 : 0;
+      // A pixel of the texture must never be wider than the line at that distance.
+      const line = TRACE.find(([d]) => c.d * far < d)[1];
       const look = has && c.d < (c.own ? FORGET : DETAIL) ? has.fine ? 2 : 1 : 0, rock = step === 1 && look === 2;
       if (rock && !split(c, has, away, until)) { busy = true; break; }
-      if (step === c.step && !c.fresh && pixels === c.pixels && look === c.look && !(c.blocks && !rock)) continue;
+      if (step === c.step && !c.fresh && pixels === c.pixels && line === c.trace && look === c.look && !(c.blocks && !rock)) continue;
       if (performance.now() > until) { busy = true; break; }
       if (!rock && (step !== c.step || c.fresh || c.blocks)) {
         c.mesh.geometry.dispose();
@@ -436,6 +449,7 @@ export async function createTerrain(scene, uniforms, painter, base = 'data/') {
       c.fresh = false;
       if (look !== c.look) dress(c, look);
       if (pixels !== c.pixels) paint(c, pixels);
+      if (line !== c.trace) trace(c, line);
     }
   }
 

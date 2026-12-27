@@ -34,12 +34,16 @@ function prepare(parts) {
   }
 }
 
+// How deep a point lies under the skin: negative inside the body.
+export function skinDepth(parts, blend) {
+  prepare(parts);
+  const skin = parts.filter(q => !q.group), sum = (list, p, k) => list.reduce((s, q) => s + exp(-distance(q, ...p) / k), 0), soft = skin.filter(q => !q.fine), fine = skin.filter(q => q.fine);
+  return p => -blend * log(sum(soft, p, blend) + sum(fine, p, blend * FINE) ** FINE);
+}
+
 // Where a line from inside the body, starting at `from`, comes out through the skin.
 export function surfacePoint(parts, blend, from, dir) {
-  prepare(parts);
-  const l = hypot(...dir), at = t => from.map((v, i) => v + dir[i] / l * t);
-  const skin = parts.filter(q => !q.group), sum = (list, p, k) => list.reduce((s, q) => s + exp(-distance(q, ...p) / k), 0), soft = skin.filter(q => !q.fine), fine = skin.filter(q => q.fine);
-  const depth = p => -blend * log(sum(soft, p, blend) + sum(fine, p, blend * FINE) ** FINE);
+  const depth = skinDepth(parts, blend), l = hypot(...dir), at = t => from.map((v, i) => v + dir[i] / l * t);
   let t = 0;
   while (depth(at(t)) < 0 && t < 3) t += blend * .08;
   return at(t);
@@ -244,11 +248,18 @@ export function embody({geometry, bones}, uniforms, {shells = 0, hair = .02, den
   });
   bones.forEach((b, i) => (b.parent ? joints[b.parent] : root).add(list[i]));
   root.updateMatrixWorld(true);
-  const skeleton = new T.Skeleton(list), own = {level: {value: -1e9}, lit: {value: 1}, wet: {value: 0}};
+  const skeleton = new T.Skeleton(list), home = new T.Matrix4(), at = new T.Matrix4(), own = {level: {value: -1e9}, lit: {value: 1}, wet: {value: 0}};
+  // Bones are placed relative to the body: so far from the middle of the map a graphics card loses whole millimetres.
+  skeleton.update = () => {
+    home.copy(root.matrixWorld).invert();
+    list.forEach((bone, i) => at.multiplyMatrices(home, bone.matrixWorld).multiply(skeleton.boneInverses[i]).toArray(skeleton.boneMatrices, i * 16));
+    if (skeleton.boneTexture) skeleton.boneTexture.needsUpdate = true;
+  };
   const layer = material => {
     const m = new T.SkinnedMesh(geometry, material);
     m.frustumCulled = false;
     root.add(m);
+    m.bindMode = T.DetachedBindMode;
     m.bind(skeleton, new T.Matrix4());
     return m;
   };

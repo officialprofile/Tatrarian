@@ -13,5 +13,6 @@ $PY lakes.py
 $PY caves.py
 $PY detail.py
 $PY fetch_wiki.py
+$PY atlas.py
 $PY voices.py
 cd .. && npm test

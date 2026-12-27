@@ -18,17 +18,6 @@ export function sunkIn({inLake, drink}, level, clear, depth) {
   inLake.value.set(level, cloudy, min(60, 1.25 * exp((min(...d) * 1.15 + cloudy * .12) * max(0, depth - 2) * .92)), clear);
 }
 
-// What lives there; latin: also the name of the article with its photograph (see plants() in pipeline/fetch_wiki.py).
-export const LIFE = {
-  brown: {n: 'Pstrąg potokowy', latin: 'Salmo trutta', d: 'Czerwone plamki w jasnych obwódkach. Morskie Oko i Popradzki Staw to jedyne duże stawy Tatr, w których pstrągi żyły, zanim człowiek zaczął zarybiać inne.'},
-  brook: {n: 'Pstrąg źródlany', latin: 'Salvelinus fontinalis', d: 'Przybysz z Ameryki Północnej, wpuszczony do stawów, w których ryb nigdy nie było. Wyjadł w nich część drobnych skorupiaków. Płetwy ma obrzeżone na biało.'},
-  newt: {n: 'Traszka górska', latin: 'Ichthyosaura alpestris', d: 'Wiosną i latem żyje w płytkich, niżej położonych stawach, resztę roku spędza na lądzie. Brzuch ma jednolicie pomarańczowy.'},
-  crowfoot: {n: 'Włosienicznik skąpopręcikowy', latin: 'Ranunculus trichophyllus', d: 'Jaskier, który żyje pod wodą. W Małym Stawie Polskim porasta większość dna, w Przednim trzyma się płytszego pasa przy brzegu.'},
-  pondweed: {n: 'Rdestnica szczecinolistna', latin: 'Potamogeton friesii', d: 'Roślina jezior nizinnych, znaleziona także w Morskim Oku. Nurkowie co roku sprawdzają, czy się rozrasta, bo może to świadczyć o wpływie ludzi na staw.'},
-  stonewort: {n: 'Ramienice', latin: 'Characeae', d: 'Glony podobne do małych skrzypów. Rosną głębiej niż inne rośliny, w Przednim Stawie Polskim do około 11 metrów.'},
-  burreed: {n: 'Jeżogłówka pokrewna', latin: 'Sparganium angustifolium', d: 'Jej długie, wąskie liście kładą się na powierzchni wody. W Tatrach rośnie tylko w kilku stawach po słowackiej stronie.'}
-};
-
 // ---- shapes: nose at z = .5, tail at z = -.5 ----
 // rows: place along the body 0-1, half its height, half its width, height of its middle.
 const TROUT = [[0, .01, .008, -.012], [.03, .032, .024, -.008], [.1, .061, .044, 0], [.2, .088, .057, 0], [.35, .106, .062, 0], [.5, .099, .055, 0], [.65, .077, .039, .002], [.78, .052, .022, .004], [.86, .043, .013, .004], [.9, .045, .007, .004]];

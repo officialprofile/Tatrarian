@@ -41,6 +41,15 @@ VOICES = {
 }
 STREAM = FREESOUND % 841365, 'potok Bystra w Zakopanem, GirlWithSoundRecorder', 'CC0', 8       # from this second on
 
+# Steps on every kind of ground, all of them CC0 from Freesound: (recording, author, from, to in seconds, lowest tone in Hz).
+STEPS = {
+    'grass': (852318, 'soundandmelodies', 0, 67, 80), 'forest': (437455, 'devy32', 0, 80, 170), 'gravel': (750797, 'simonjeffery13', 0, 37, 110),
+    'scree': (825854, 'Vrymaa', 0, 38, 110),
+    'rock': (770085, 'Vrymaa', 0, 16, 80), 'snow': (719624, 'msimmonsvoice', 0, 56, 90), 'ice': (732880, 'SoundsLikeYukon', 0, 12, 90),
+    'wade': (861369, 'ChristopherJngs', 0, 8.8, 90), 'floor': (565716, 'ralph.whitehead', 0, 59, 60)
+}
+SLOT, PACES = .6, 8      # every step has its own SLOT seconds in the file and begins a twentieth of a second into it
+
 def fetch(url):
     """The recording as a file in RAW; a page of Freesound leads to its mp3."""
     file = Path(RAW) / 'voices' / re.sub(r'\W+', '_', url.split('//')[1])
@@ -72,6 +81,42 @@ def loop(sound, start):
     part = part[:n] * .1 / part[:n].std()
     return np.concatenate([part[-edge:], part, part[:edge]])
 
+def paces(sound, start, end, low):
+    """PACES single steps, equally loud, one after another. Those that shuffle or crack sharply are the last choice."""
+    x = signal.sosfiltfilt(signal.butter(2, low, 'highpass', fs=RATE, output='sos'), sound[int(start * RATE):int(end * RATE)])
+    hop, lead = RATE // 200, RATE // 20
+    level = np.sqrt(np.maximum(signal.fftconvolve(x ** 2, np.ones(4 * hop) / (4 * hop), 'same'), 0))[::hop]
+    beats, _ = signal.find_peaks(level, height=np.percentile(level, 97) * .3, distance=80)
+    found = []
+    for before, beat, after in zip([-200, *beats], beats, [*beats[1:], len(level) + 200]):
+        # From the quiet before the heel to the quiet after the toes, or to the next step.
+        rise = beat - np.argmax(level[max(0, beat - 40):beat + 1][::-1] < level[beat] * .15) if (level[max(0, beat - 40):beat + 1] < level[beat] * .15).any() else beat - 25
+        stop = min(rise + int((SLOT - .06) * 200), after - 12)
+        if rise < 2 or stop - rise < 60 or stop >= len(level): continue
+        found.append((abs(np.log(level[beat] / np.median(level[beats]))) + 3 * (level[stop] + level[rise]) / level[beat] + .02 * (beat - rise), rise, stop))
+    def loudest(part, seconds): return np.sqrt(np.maximum(signal.fftconvolve(part ** 2, np.ones(int(RATE * seconds)) / int(RATE * seconds), 'same'), 0))
+    found = [(bad + np.log(loudest(x[a * hop:b * hop], .003).max() / loudest(x[a * hop:b * hop], .1).max()), a, b) for bad, a, b in found]
+    out = np.zeros(int(PACES * SLOT * RATE))
+    for k, (_, rise, stop) in enumerate(sorted(sorted(found)[:PACES], key=lambda f: f[1])):
+        part = x[rise * hop:stop * hop].copy()
+        part[:120] *= np.linspace(0, 1, 120)
+        fall = int(len(part) * .45)
+        part[-fall:] *= np.cos(np.linspace(0, np.pi / 2, fall)) ** 2
+        # The crack of a twig or a pebble is pressed down towards the rest of the step.
+        part *= np.minimum(1, 2 * loudest(part, .1).max() / (loudest(part, .003) + 1e-6)) ** .8
+        at = int(k * SLOT * RATE) + lead
+        out[at:at + len(part)] = part * min(.14 / loudest(part, .1).max(), .9 / np.abs(part).max())
+    return out, len(found)
+
+def steps():
+    credits = []
+    for ground, (number, author, start, end, low) in STEPS.items():
+        sound, count = paces(read(FREESOUND % number), start, end, low)
+        write(f'step_{ground}', sound)
+        credits.append(f'step_{ground}.mp3: {author}, CC0, {FREESOUND % number}')
+        print('step', ground, count)
+    return credits
+
 def read(url):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', fetch(url), '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'], capture_output=True).stdout
     return np.frombuffer(raw, np.float32).astype(float)
@@ -82,7 +127,7 @@ def write(name, sound):
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
     for old in OUT.glob('*.mp3'): old.unlink()
-    credits = ['Głosy zwierząt i szum potoku to fragmenty tych nagrań, przefiltrowane i z wyrównaną głośnością.', 'Fragmenty nagrań na licencji CC BY-SA są udostępnione na tej samej licencji.', '']
+    credits = ['Głosy zwierząt, szum potoku i kroki to fragmenty tych nagrań, przefiltrowane i z wyrównaną głośnością.', 'Fragmenty nagrań na licencji CC BY-SA są udostępnione na tej samej licencji.', '']
     for kind, recordings in VOICES.items():
         count = 0
         for url, page, author, licence, band, cuts in recordings:
@@ -97,4 +142,5 @@ if __name__ == '__main__':
         print(kind, count)
     write('stream', loop(read(STREAM[0]), STREAM[3]))
     credits.append(f'stream.mp3: {STREAM[1]}, {STREAM[2]}, {STREAM[0]}')
+    credits += steps()
     (OUT / 'autorzy.txt').write_text('\n'.join(credits) + '\n')

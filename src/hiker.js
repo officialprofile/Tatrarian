@@ -1,9 +1,10 @@
-// A hiker with a rucksack: sculpted body and clothes, steps and strokes on the real ground.
+// A hiker with a rucksack: sculpted body and clothes, steps and strokes on the real ground. A foot that stands stays where it is;
+// the body rides over it on springy knees.
 import * as T from 'three';
 import {sculpt, embody} from './creature.js';
 import {head, hands} from './person.js';
 
-const {sin, cos, PI, max, min, abs, atan2, acos, hypot, floor} = Math, TAU = PI * 2;
+const {sin, cos, PI, max, min, abs, atan2, hypot, floor} = Math, TAU = PI * 2;
 const smooth = T.MathUtils.smoothstep, lerp = T.MathUtils.lerp, clamp = T.MathUtils.clamp;
 
 // The arms are modelled a little away from the body, SPREAD radians, so that the sleeves do not stick to the jacket.
@@ -77,6 +78,11 @@ function limb(root, middle, end, back) {
   };
 }
 
+// How a foot that rolls carries the ankle, [up, forward]: a > 0 over the ball with the heel up, a < 0 over the heel with the toes up.
+const roll = a => { const b = abs(a), r = a > 0 ? .107 : .062; return [r * sin(b) - .095 * (1 - cos(b)), Math.sign(a) * (r * (1 - cos(b)) + .095 * sin(b))]; };
+const SHIFT = .34;     // seconds for a small step of someone who stands
+const KNEES = 13;      // how stiff the knees are: the height of the hips follows the ground like a damped spring
+
 const BACK = .44;      // how far behind the feet one sits
 let shape;
 export function hiker(uniforms) {
@@ -93,64 +99,123 @@ export function hiker(uniforms) {
   const fists = hands(uniforms);
   fists.forEach((f, i) => { f.root.rotation.z = i ? -SPREAD : SPREAD; J['hand' + 'LR'[i]].add(f.root); });
   const limbs = [it, face, ...fists].map(l => ({...l}));
-  const angle = (from, to) => { const a = atan2(to[1] - from[1], to[0] - from[0]); return a < 0 ? a + TAU : a; };   // [y, z]
   const yz = name => [J[name].rest[1], J[name].rest[2]];
   const legs = ['L', 'R'].map((k, i) => {
-    const h = yz('thigh' + k), n = yz('shin' + k), a = yz('foot' + k);
-    return {bones: [J['thigh' + k], J['shin' + k], J['foot' + k]], x: J['foot' + k].rest[0], ankle: a, offset: i * .5, down: true,
-      lengths: [hypot(n[0] - h[0], n[1] - h[1]), hypot(a[0] - n[0], a[1] - n[1])], angles: [angle(h, n), angle(n, a)]};
+    const h = yz('thigh' + k), n = yz('shin' + k), a = yz('foot' + k), x = J['foot' + k].rest[0];
+    // down: it stands at spot, turned by yaw; else it flies there from `from`, s: how much of the way is done. x, z: where it is, seen from the body.
+    return {bones: [J['thigh' + k], J['shin' + k], J['foot' + k]], side: x, ankle: a, offset: i * .5, down: true, s: 1, x, z: a[1], yaw: 0, was: 0, tilt: 0, spot: new T.Vector3(), from: new T.Vector3(),
+      length: (hypot(n[0] - h[0], n[1] - h[1]) + hypot(a[0] - n[0], a[1] - n[1])) * .995};
   });
   const reach = ['L', 'R'].map(k => limb(J['arm' + k], J['fore' + k], J['hand' + k], -1)), kick = ['L', 'R'].map(k => limb(J['thigh' + k], J['shin' + k], J['foot' + k], 1));
   const v = new T.Vector3(), elbow = new T.Vector3(), wrap = q => atan2(sin(q), cos(q));
-  let seat = 0, phase = 0, clock = 0, pace = 0, swimming = 0, flying = 0, pitch = 0, look = 0, still = 0, stroke = 0, low = 0;
+  const last = new T.Vector3(1e9, 0, 0), velocity = new T.Vector3(), to = new T.Vector3(), tip = new T.Quaternion(), UP = new T.Vector3(0, 1, 0);
+  let seat = 0, phase = 0, clock = 0, pace = 0, swimming = 0, flying = 0, pitch = 0, look = 0, still = 0, stroke = 0;
+  let walking = false, faced = 0, spin = 0, thrust = 0, ride = 0, rising = 0, base = 0, sag = 0;      // ride: height of the ground under the hips, in the scene
 
-  function update(dt, {speed = 0, turn = 0, air = false, swim = false, sit = false, hold, stoop = 0, height, onStep, onStroke}) {
+  // loose: the feet slide with the body.
+  function update(dt, {speed = 0, turn = 0, air = false, swim = false, loose = false, sit = false, hold, stoop = 0, height, onStep, onStroke}) {
     it.seat = seat = clamp(seat + (sit ? dt : -dt) / (swim ? .3 : .95), 0, 1);
     const down = smooth(seat, 0, 1);
     clock += dt;
+    thrust += ((dt ? clamp((speed - pace) * 8, -7, 7) : 0) - thrust) * min(1, dt * 8);
     pace += (speed - pace) * min(1, dt * 8);
     still = speed ? 0 : still + dt;
     swimming += ((swim ? 1 : 0) - swimming) * min(1, dt * 3.5);
     flying += ((air ? 1 : 0) - flying) * min(1, dt * 12);
     const run = smooth(pace, 3.4, 5), S = 1 - swimming, move = smooth(pace, .05, .7) * S;
-    const stride = lerp(lerp(1.05, 1.75, smooth(pace, .8, 3)), 2.75, run), duty = lerp(.62, .36, run), sweep = min(stride * duty, .98);
-    if (!swim) phase += dt * pace / stride;
-    const wave = phase * TAU, at = z => { v.set(0, 0, z); root.localToWorld(v); return height(v.x, v.z) - root.position.y; };
+    // One step of a leg: stride metres until it is back in the same place, on the ground for the share duty of it, landing `ahead` of the hip.
+    const stride = lerp(lerp(1.05, 1.75, smooth(pace, .8, 3)), 3.1, run) / (1 + abs(pitch) * .6), duty = lerp(.56, .3, run), front = stride * duty * lerp(.46, .36, run);
+    // Where the body goes and how it turns. Carried to another place it stands there anew.
+    const p = root.position, yaw = root.rotation.y, moved = hypot(p.x - last.x, p.z - last.z), anew = moved > 1.5;
+    if (dt) velocity.lerp(to.set(p.x - last.x, 0, p.z - last.z).multiplyScalar(anew ? 0 : 1 / dt), min(1, dt * 14));
+    spin += ((dt && !anew ? clamp(wrap(yaw - faced) / dt, -4, 4) : 0) - spin) * min(1, dt * 8);
+    last.copy(p);
+    faced = yaw;
+    // Feet first. Walking begins with the foot that is behind, or already in the air.
+    const free = air || swim || loose || anew, goes = !free && speed > .1 && pace > .2;
+    if (goes && !walking) {
+      const l = legs.find(l => !l.down) || (legs[0].z < legs[1].z ? legs[0] : legs[1]);
+      phase = duty + (1 - duty) * (l.down ? 0 : l.s) - l.offset;
+    } else if (goes) phase += dt * pace / stride;
+    walking = goes;
+    const wave = phase * TAU, at = z => { v.set(0, 0, z); root.localToWorld(v); return height(v.x, v.z) - p.y; };
     const slope = atan2(at(.35) - at(-.35), .7);
     pitch += (slope * S - pitch) * min(1, dt * 6);
-
-    // Feet first: where are they, and how low must the hips be to reach them?
-    const feet = legs.map(l => {
-      let c = phase + l.offset;
-      c -= floor(c);
-      const planted = c < duty, s = planted ? c / duty : (c - duty) / (1 - duty);
-      if (planted && !l.down && move > .3 && !air && !swim) onStep?.(l);
-      l.down = planted;
-      const z = l.ankle[1] + move * sweep * (planted ? .52 - s : smooth(s, 0, 1) - .48), arc = planted ? 0 : sin(PI * s ** .8);
-      v.set(l.x, 0, z);
-      root.localToWorld(v);
-      const ground = height(v.x, v.z) - root.position.y;
-      const heel = planted ? max(0, s - .55) * 1.5 : lerp(.75, -.32, smooth(s, .05, .95));        // foot rolls: heel up, toes up
-      return {ground, z, tilt: move * heel, y: ground + move * (arc * lerp(.13, .3, run) + max(0, heel) * .11)};
+    const feet = legs.map((l, i) => {
+      const c = phase + l.offset - floor(phase + l.offset);
+      let tilt = 0, up = 0;
+      if (free) {
+        const k = anew ? 1 : min(1, dt * 7);
+        l.x += (l.side - l.x) * k;
+        l.z += (l.ankle[1] - l.z) * k;
+        root.localToWorld(l.spot.set(l.x, 0, l.z));
+        l.spot.y = height(l.spot.x, l.spot.z);
+        l.yaw = yaw;
+        l.down = true;
+      } else if (l.down) {
+        // One who stands with the feet apart or twisted brings them together, one at a time.
+        const twist = abs(wrap(l.yaw - yaw)), apart = hypot(l.x - l.side, l.z - l.ankle[1]) + twist * .2, rest = legs[1 - i];
+        if (walking ? c >= duty : still > .05 && rest.down && apart > .08 && apart >= hypot(rest.x - rest.side, rest.z - rest.ankle[1]) + abs(wrap(rest.yaw - yaw)) * .2) {
+          l.down = false;
+          l.s = 0;
+          l.from.copy(l.spot);
+          l.was = l.yaw;
+        } else if (walking) tilt = max(0, c / duty - .5) * lerp(1.4, 2, run) - .32 * (1 - smooth(c / duty, 0, .16));       // rolls from the heel to the toes
+      }
+      if (!l.down) {
+        l.s = walking ? c >= duty ? (c - duty) / (1 - duty) : 1 : min(1, l.s + dt / SHIFT);
+        // To where the hip will be when it lands, and half a step ahead.
+        const left = (1 - l.s) * (walking ? (1 - duty) * stride / max(pace, .3) : SHIFT), k = smooth(l.s, 0, 1);
+        root.localToWorld(to.set(l.side, 0, l.ankle[1] + (walking ? front : 0))).addScaledVector(velocity, left);
+        to.y = height(to.x, to.z);
+        l.spot.lerpVectors(l.from, to, k);
+        l.yaw = l.was + wrap(yaw + spin * left * .7 - l.was) * k;
+        const lift = sin(PI * l.s ** .8) * (walking ? max(.05, move * lerp(.13, .3, run)) : .05);
+        up = max(lift, height(l.spot.x, l.spot.z) + lift * .4 - l.spot.y);
+        if (walking) tilt = lerp(lerp(.7, 1, run), -.32, smooth(l.s, .05, .95));
+        if (l.s === 1) { l.down = true; onStep?.(l); }
+      }
+      root.worldToLocal(to.copy(l.spot));
+      // As far as a leg can reach; further the foot is dragged along.
+      l.z = clamp(to.z, l.ankle[1] - .62, l.ankle[1] + .62);
+      l.x = clamp(to.x, l.side - (i ? .22 : .13), l.side + (i ? .13 : .22));
+      if (l.down && (l.x !== to.x || l.z !== to.z)) { root.localToWorld(l.spot.set(l.x, 0, l.z)); l.spot.y = height(l.spot.x, l.spot.z); }
+      const bent = clamp(wrap(l.yaw - yaw), -.8, .8);
+      if (l.down) l.yaw = yaw + bent;
+      l.tilt += (tilt * (walking ? move : 1) - l.tilt) * min(1, dt * 26);
+      const [high, ahead] = roll(l.tilt);
+      // load: how much of the weight it takes, for the reach of the hips.
+      return {load: l.down ? walking ? 1 - smooth(c, duty * .8, duty) : 1 : smooth(l.s, .55, 1), x: l.x + ahead * sin(bent), z: l.z + ahead * cos(bent), y: max(l.spot.y - p.y, -.5) + up + high, bent};
     });
-    const lowest = min(feet[0].ground, feet[1].ground);
-    low += (lowest - low) * min(1, dt * 9);
-    const crouch = .006 + move * lerp(.035, .09, run) + abs(pitch) * .07, bob = move * lerp(.02, .055, run) * cos(wave * 2 - lerp(3.9, 5.4, run));      // highest over a straight leg, when running in the air
+    // The hips ride along the slope through the feet that carry the weight; in the air and in water they go with the body.
+    const [f, g] = feet.map(f => f.load + .02), [a, b] = legs.map(l => max(l.spot.y, p.y - .5) - clamp(Math.tan(pitch), -1.3, 1.3) * l.z), under = air || swim ? p.y : (a * f + b * g) / (f + g);
+    if (anew || abs(under - ride) > 1.2) { ride = base = under; rising = 0; }
+    const climb = dt ? clamp((under - base) / dt, -9, 9) : 0, stiff = air || swim ? 34 : KNEES;
+    base = under;
+    for (let t = dt; t > 1e-6; t -= .012) {
+      const step = min(t, .012);
+      rising += ((under - ride) * stiff * stiff + (climb - rising) * 2 * stiff) * step;
+      ride += rising * step;
+    }
+    ride = clamp(ride, under - .38, under + .3);
+    const low = ride - p.y;
+    const crouch = .006 + move * lerp(.055, .09, run) + abs(pitch) * .07, bob = move * lerp(.027, .05, run) * cos(wave * 2 - lerp(3.24, 5, run));      // highest over a straight leg, when running in the air
     // fore: 1 when the left foot is in front, over: 1 when the weight rests on the left leg.
     const h = J.hips, fore = cos(wave - .4) * move, over = sin(wave - .4) * move;
-    h.position.set(over * lerp(.018, .008, run), h.rest[1] + low * S - crouch + bob, 0);
+    h.position.set(over * lerp(.018, .008, run), h.rest[1] + low - crouch + bob, 0);
     // One stroke: glide, pull and breathe, heels up, kick. Without moving forward one treads water, more upright.
     const along = swimming * smooth(pace, .1, .7), before = stroke;
     stroke = (stroke + dt * (swim ? .4 + pace * .19 : 0)) % 1;
     if (swim && along > .3) [.34, .78].forEach((m, kick) => { if (before < m && stroke >= m) onStroke?.(kick); });
     it.surge = 1 + along * .42 * cos((stroke - .93) * TAU);
     const trunk = loop(TRUNK, stroke), tread = clock * 2.6, prone = [lerp(.62, trunk[0], along), lerp(-.06, trunk[1], along), lerp(-.22, trunk[2], along)];
-    const lean = .05 * move + run * .16 + max(0, pitch) * .5 + min(0, pitch) * .22;
+    // One leans forward to speed up, back to slow down, and into a bend.
+    const lean = .05 * move + run * .16 + max(0, pitch) * .5 + min(0, pitch) * .22 + thrust * .028 * S, bow = clamp(spin * pace * .035, -.16, .16) * S;
     h.position.y -= swimming * lerp(.36 + sin(tread) * .012, .235 - .025 * sin((stroke - .3) * TAU), along);
     // Under a low roof: knees bent, the back bowed, the eyes still on the way.
     h.position.y -= stoop * .3;
     h.position.z -= stoop * .12;
-    h.rotation.set(lean * .4 + swimming * prone[0] + stoop * .5, fore * -.09, over * .035, 'YXZ');
+    h.rotation.set(lean * .4 + swimming * prone[0] + stoop * .5, fore * -.09, over * .035 - bow, 'YXZ');
     if (down) {
       // Sitting down: the hips go back and down behind the feet, the trunk leans over them on the way.
       h.position.y = lerp(h.position.y, at(-BACK) + .16, down);
@@ -163,7 +228,7 @@ export function hiker(uniforms) {
     look += ((idle * sin(clock * .27) * .6 * (still > 2 ? 1 : 0) + turn * .3) - look) * min(1, dt * 2.5);
     J.neck.rotation.set(stoop * -.4 - lean * .5 - down * .1 - sin(PI * down) * .25 + swimming * prone[2], look * .4 - fore * .1, 0);
     face.update(dt);
-    J.head.rotation.set(stoop * -.45 - lean * .5 + pitch * -.15 * S + swimming * prone[2] * 1.1, look * .6, 0);
+    J.head.rotation.set(stoop * -.45 - lean * .5 + pitch * -.15 * S + swimming * prone[2] * 1.1, look * .6, bow * .6);
 
     for (const [i, k] of ['L', 'R'].entries()) {
       // Arms swing against the legs: back with the foot of their side in front. The forearm and the hand follow a little later.
@@ -180,25 +245,30 @@ export function hiker(uniforms) {
       J['hand' + k].rotation.x *= S;
     }
 
+    // No higher than both legs can reach.
+    let excess = 0;
+    if (!down) feet.forEach((f, i) => {
+      const l = legs[i];
+      excess = max(excess, f.load * (h.position.y - .04 - l.ankle[0] - f.y - Math.sqrt(max(.2, l.length ** 2 - (f.z - h.position.z) ** 2))));
+    });
+    sag += (min(excess, .4) * S * (1 - flying) - sag) * min(1, dt * 22);
+    h.position.y -= sag;
+
     root.updateMatrixWorld(true);
     legs.forEach((l, i) => {
-      const f = feet[i], hip = root.worldToLocal(l.bones[0].getWorldPosition(v)), base = h.rotation.x, H = [hip.y, hip.z];
-      let ay = l.ankle[0] + f.y, az = f.z;
-      if (flying > .01) { ay = lerp(ay, H[0] - .62, flying); az = lerp(az, H[1] + (i ? .3 : -.15), flying); }
-      const [A, B] = l.lengths, far = (A + B) * .998;
-      let D = hypot(ay - H[0], az - H[1]);
-      if (D > far) { ay = H[0] + (ay - H[0]) * far / D; az = H[1] + (az - H[1]) * far / D; D = far; }
-      const a1 = angle(H, [ay, az]) - acos(clamp((A * A + D * D - B * B) / (2 * A * D), -1, 1));
-      const knee = [H[0] + cos(a1) * A, H[1] + sin(a1) * A], a2 = angle(knee, [ay, az]), t1 = a1 - l.angles[0], t2 = a2 - l.angles[1];
-      l.bones[0].rotation.set(wrap(t1 - base), 0, 0);
-      l.bones[1].rotation.set(wrap(t2 - t1), 0, 0);
-      l.bones[2].rotation.set(wrap(f.tilt - pitch * (l.down ? 1 : .4) - t2), 0, 0);
+      const f = feet[i], [thigh, shin, foot] = l.bones, hip = root.worldToLocal(thigh.getWorldPosition(v)), hy = hip.y, hz = hip.z;
+      v.set(f.x, lerp(l.ankle[0] + f.y, hy - .62, flying), lerp(f.z, hz + (i ? .3 : -.15), flying));
+      h.worldToLocal(root.localToWorld(v)).sub(thigh.position);
+      kick[i](v.x, v.y, v.z, sin(f.bent * .6), 0, cos(f.bent * .6), 1);
+      // The sole lies on the slope, turned as it was put down.
+      tip.setFromAxisAngle(UP, f.bent).multiply(flat.setFromAxisAngle(SIDE, l.tilt - pitch * (l.down ? 1 : .4)));
+      foot.quaternion.copy(h.quaternion).multiply(thigh.quaternion).multiply(shin.quaternion).invert().multiply(tip);
       if (down) settle(i, f, down, at);
       if (swimming < .01) return;
-      const s = i ? -1 : 1, turn_ = tread * .8 + i * PI, push = loop(LEGS, stroke), foot = loop(FEET, stroke);
+      const s = i ? -1 : 1, turn_ = tread * .8 + i * PI, push = loop(LEGS, stroke), toes = loop(FEET, stroke);
       const paddle = [.1 + .07 * cos(turn_), -.62 + .07 * sin(turn_), .02 + .14 * cos(turn_), .3, 0, 1].map((q, j) => lerp(q, push[j], along));
       kick[i](paddle[0] * s, paddle[1], paddle[2], paddle[3] * s, paddle[4], paddle[5], swimming);
-      l.bones[2].rotation.set(lerp(l.bones[2].rotation.x, lerp(.5, foot[0], along), swimming), foot[1] * s * along, 0);
+      foot.rotation.set(lerp(foot.rotation.x, lerp(.5, toes[0], along), swimming), toes[1] * s * along, 0);
     });
     // The right hand holds something out: hold is a point in the scene and how far the arm has got there.
     if (hold) {

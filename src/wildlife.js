@@ -5,41 +5,29 @@ import {bird, shapingBird} from './bird.js';
 
 // group: how many live together; weight: how often they turn up; calls: how often one is heard then, from 0 to 1. The others come silently.
 export const SPECIES = {
-  bear: {n: 'Niedźwiedź brunatny', latin: 'Ursus arctos', weight: 2.2, sleeps: true, group: [1, 1],
-    at: e => (e.forest || e.scrub || e.grass && e.height > 1000) && e.height < 1900,
-    d: 'Największy drapieżnik Tatr. Zimę przesypia w gawrze. Spotkany: nie podchodź, nie karm, wycofaj się spokojnie.'},
-  lynx: {n: 'Ryś euroazjatycki', latin: 'Lynx lynx', weight: 1.6, group: [1, 2],
-    at: e => (e.forest || e.scrub || e.rock) && e.height < 1900,
-    d: 'Największy kot Tatr. Samotnik polujący głównie na sarny, z podchodu i zwykle o zmierzchu. Szerokie łapy niosą go po śniegu jak rakiety.'},
-  deer: {n: 'Jeleń szlachetny', latin: 'Cervus elaphus', weight: 1.6, group: [1, 3],
-    at: e => (e.forest || e.grass) && e.height < 1700,
-    d: 'Jesienią, podczas rykowiska, ryk byków niesie się po dolinach. Poroże zrzuca co roku na przełomie zimy i wiosny.'},
-  chamois: {n: 'Kozica tatrzańska', latin: 'Rupicapra rupicapra tatrica', weight: 4, calls: .08, group: [3, 6],
-    at: e => e.height > 1550 && !e.forest,
-    d: 'Symbol Tatr i godło TPN. Osobny podgatunek, żyje stadami wśród turni i hal. Ostrzega innych ostrym świstem.'},
-  marmot: {n: 'Świstak tatrzański', latin: 'Marmota marmota latirostris', weight: 4, calls: .2, sleeps: true, group: [2, 5],
-    at: e => e.height > 1450 && e.height < 2250 && !e.forest,
-    d: 'Mieszka w norach na halach. Od października do kwietnia hibernuje. Głośnym gwizdem ostrzega kolonię.'},
-  fox: {n: 'Lis rudy', latin: 'Vulpes vulpes', weight: 1, group: [1, 1],
-    at: e => e.height < 1900,
-    d: 'Spotykany od dolin po hale, także w pobliżu schronisk.'},
-  eagle: {n: 'Orzeł przedni', latin: 'Aquila chrysaetos', weight: .8, soars: true, group: [1, 2],
-    at: e => e.height > 1400,
-    d: 'W całych Tatrach gniazduje tylko kilkanaście par lub mniej. Rozpiętość skrzydeł ponad dwa metry.'},
-  falcon: {n: 'Sokół wędrowny', latin: 'Falco peregrinus', weight: 1, soars: true, group: [1, 2],
-    at: e => e.height > 1000,
-    d: 'Wrócił w Tatry na początku XXI wieku i co roku gniazduje na skalnych półkach. Atakuje z góry, w locie nurkowym przekracza 300 km/h.'},
-  raven: {n: 'Kruk', latin: 'Corvus corax', weight: 1.6, calls: .25, soars: true, group: [1, 3], at: () => true,
-    d: 'Największy ptak wróblowy. Krąży nad graniami, odzywa się głębokim „krok, krok”.'},
-  nutcracker: {n: 'Orzechówka', latin: 'Nucifraga caryocatactes', weight: 2, calls: .15, hops: true, group: [1, 3],
-    at: e => (e.forest || e.scrub) && e.height > 900,
-    d: 'Zakopuje na zimę tysiące nasion limby i pamięta większość kryjówek. Z zapomnianych wyrastają nowe drzewa.'},
-  accentor: {n: 'Płochacz halny', latin: 'Prunella collaris', weight: 2, hops: true, group: [2, 5],
-    at: e => e.height > 1650 && !e.forest,
-    d: 'Ptak wielkości wróbla, mieszkaniec skał i piargów. Ufny, często żeruje tuż obok turystów na szczytach.'},
-  wallcreeper: {n: 'Pomurnik', latin: 'Tichodroma muraria', weight: 1, hops: true, group: [1, 2],
-    at: e => e.rock && e.height > 1200,
-    d: 'Szary, dopóki nie rozłoży karminowych skrzydeł. Wspina się po pionowych ścianach w poszukiwaniu owadów.'}
+  bear: {weight: 2.2, sleeps: true, group: [1, 1],
+    at: e => (e.forest || e.scrub || e.grass && e.height > 1000) && e.height < 1900},
+  lynx: {weight: 1.6, group: [1, 2],
+    at: e => (e.forest || e.scrub || e.rock) && e.height < 1900},
+  deer: {weight: 1.6, group: [1, 3],
+    at: e => (e.forest || e.grass) && e.height < 1700},
+  chamois: {weight: 4, calls: .08, group: [3, 6],
+    at: e => e.height > 1550 && !e.forest},
+  marmot: {weight: 4, calls: .2, sleeps: true, group: [2, 5],
+    at: e => e.height > 1450 && e.height < 2250 && !e.forest},
+  fox: {weight: 1, group: [1, 1],
+    at: e => e.height < 1900},
+  eagle: {weight: .8, soars: true, group: [1, 2],
+    at: e => e.height > 1400},
+  falcon: {weight: 1, soars: true, group: [1, 2],
+    at: e => e.height > 1000},
+  raven: {weight: 1.6, calls: .25, soars: true, group: [1, 3], at: () => true},
+  nutcracker: {weight: 2, calls: .15, hops: true, group: [1, 3],
+    at: e => (e.forest || e.scrub) && e.height > 900},
+  accentor: {weight: 2, hops: true, group: [2, 5],
+    at: e => e.height > 1650 && !e.forest},
+  wallcreeper: {weight: 1, hops: true, group: [1, 2],
+    at: e => e.rock && e.height > 1200}
 };
 
 const SHELLS = {lynx: 11, bear: 9, deer: 5, chamois: 7, marmot: 9, fox: 12};
@@ -80,20 +68,24 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
   }
 
   // Look for a suitable spot ahead of the camera and settle a whole family there.
-  function spawn(yaw, winter) {
+  // only: of this kind, wherever that is, small ones a few steps from the hiker; birds that soar circle in front of the eyes.
+  function spawn(yaw, winter, only) {
     for (let attempt = 0; attempt < 30; attempt++) {
-      const dir = yaw + (Math.random() - .5) * 1.5, d = 22 + Math.random() * 60;
-      const x = camera.position.x + Math.sin(dir) * d, n = -camera.position.z + Math.cos(dir) * d, env = habitat(x, n);
+      const {hops, soars} = SPECIES[only] || {}, small = hops || only === 'marmot', from = small ? you.body : camera.position;
+      const dir = yaw + (only && !soars ? (small ? .5 : .2) * (.9 + Math.random() * .7) * (Math.random() < .5 ? -1 : 1) : (Math.random() - .5) * (only ? .3 : 1.5));
+      const d = !only ? 22 + Math.random() * 60 : soars ? 85 : hops ? 3 + Math.random() : small ? 5 + Math.random() * 2 : 11 + Math.random() * 12;
+      const x = from.x + Math.sin(dir) * d, n = -from.z + Math.cos(dir) * d, env = habitat(x, n);
       if (env.water || steepness(x, n) > 1.2) continue;
-      const options = Object.entries(SPECIES).filter(([k, s]) => ready.has(k) && s.at(env) && !(winter && s.sleeps) && !living.some(a => a.kind === k));
+      const options = Object.entries(SPECIES).filter(([k, s]) => (only ? k === only : !living.some(a => a.kind === k)) && ready.has(k) && (only || s.at(env)) && !(winter && s.sleeps));
       let r = Math.random() * options.reduce((sum, [, s]) => sum + s.weight, 0);
       const chosen = options.find(([, s]) => (r -= s.weight) <= 0);
       if (!chosen) continue;
-      const [kind, s] = chosen, [least, most] = s.group, herd = {x, n}, wide = s.hops ? 5 : s.soars ? 30 : kind === 'marmot' ? 7 : 12;
+      const [kind, s] = chosen, [least, most] = s.group, herd = {x, n}, wide = hops ? 1 : small ? 2 : soars ? 10 : s.hops ? 5 : s.soars ? 30 : kind === 'marmot' ? 7 : 12;
       for (let k = Math.floor(least + Math.random() * (most - least + 1)), tries = 0; k > 0 && tries < 25; tries++) {
         const px = x + (Math.random() - .5) * wide * 2, pn = n + (Math.random() - .5) * wide * 2;
         if (!s.soars && (terrain.water(px, pn) > terrain.height(px, pn) || steepness(px, pn) > 1.4 || buildings.push({x: px, n: pn}, 1).x !== px || bridges.near(px, pn, terrain.height(px, pn), LONG + .3))) continue;
-        add(kind, px, pn, herd);
+        const a = add(kind, px, pn, herd);
+        if (only && soars) Object.assign(a, {radius: 30 + Math.random() * 20, alt: 14 + Math.random() * 16});
         k--;
       }
       if (Math.random() < (s.calls || 0)) onAppear(kind, Math.sin(dir - yaw), d);

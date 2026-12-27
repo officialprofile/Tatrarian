@@ -7,6 +7,9 @@ import {decode, distanceIndex, FAR} from '../src/paths.js';
 import {WEATHER, createWeather, preset, tatraTime} from '../src/weather.js';
 import {MONTHS} from '../src/season.js';
 import {FLOWERS} from '../src/flowers.js';
+import {TREES} from '../src/trees.js';
+import {here, during} from '../src/atlas.js';
+import {trace} from '../src/lines.js';
 import {album} from '../src/gallery.js';
 import {createBridges} from '../src/bridges.js';
 import {createPace} from '../src/pace.js';
@@ -14,7 +17,7 @@ import {createGround} from '../src/ground.js';
 import {sharpen} from '../src/detail.js';
 import {SPEC, shaping} from '../src/quadruped.js';
 import {finish} from '../src/creature.js';
-import {CLIPS, heard} from '../src/sound.js';
+import {CLIPS, STEPS, heard} from '../src/sound.js';
 import {createNotice, whereabouts} from '../src/notice.js';
 
 test('height unpacking undoes the two-way differences', () => {
@@ -140,6 +143,32 @@ test('the year has snow in winter, colours in autumn and flowers from spring to 
 });
 
 const read = name => JSON.parse(readFileSync(new URL(name, data)));
+test('the atlas knows every animal, plant and voice of the scene', {skip: !existsSync(new URL('atlas.json', data))}, () => {
+  const {groups, species} = JSON.parse(readFileSync(new URL('atlas.json', data)));
+  for (const kind of [...Object.keys(FLOWERS), ...Object.keys(TREES), ...Object.keys(CLIPS), ...Object.keys(SPEC), 'brown', 'brook', 'newt']) assert.ok(species[kind], `no ${kind}`);
+  for (const [kind, s] of Object.entries(species)) {
+    assert.ok(s.d.length > 100 && groups[s.group] && s.photo.length === 5 && s.photo[4], kind);
+    assert.ok(s.height[0] < s.height[1] && s.height[0] >= 700 && s.height[1] < 2660, `${kind} ${s.height}`);
+  }
+  for (const [kind, {months}] of Object.entries(FLOWERS)) assert.ok(months.every(m => during(species[kind].year.kwitnie, m)), `${kind} blooms ${months}, not ${species[kind].year.kwitnie}`);
+  // Marmots sleep in January, trout live only in some lakes.
+  const {marmot, brown} = species;
+  assert.ok(here('marmot', marmot, 1800, 7) && !here('marmot', marmot, 1800, 1) && !here('marmot', marmot, 900, 7));
+  assert.ok(here('brown', brown, 1395, 7, {fish: 'b'}) && !here('brown', brown, 1395, 7, {fish: 's'}) && !here('brown', brown, 1395, 7));
+});
+
+test('a trail on the ground has the same width in every part of the map', () => {
+  // From (10, 10) to (90, 50) on a square of 100 m, one pixel per metre.
+  const {data, rows} = trace([{p: [[10, 10], [90, 50]], rgb: [200, 30, 20]}], 0, 0, 100, 100, 100, 10), at = (x, n) => [...data.slice((n * 100 + x) * 4, (n * 100 + x) * 4 + 4)];
+  assert.equal(rows, 100);
+  assert.deepEqual(at(50, 30).slice(0, 3), [200, 30, 20]);
+  assert.ok(at(50, 30)[3] > 235);
+  // 5 m to the side of the line half is left, 10 m away nothing.
+  const [x, n] = [50 - 5 * Math.sin(Math.atan2(40, 80)), 30 + 5 * Math.cos(Math.atan2(40, 80))].map(Math.floor);
+  assert.ok(Math.abs(at(x, n)[3] - 127) < 20, String(at(x, n)));
+  assert.equal(at(50, 60)[3], 0);
+});
+
 test('streams run downhill', {skip: !existsSync(new URL('streams.json', data))}, () => {
   const meta = read('meta.json'), size = meta.chunk * meta.cell, side = meta.chunk + 3, tiles = new Map();
   const height = (x, n) => {
@@ -164,7 +193,7 @@ test('every recorded voice is there and its author is named', () => {
     assert.ok(existsSync(new URL(`${kind}${k}.mp3`, at)), `${kind}${k}`);
     assert.ok(credits.includes(`${kind}${k}.mp3`), `author of ${kind}${k}`);
   }
-  assert.ok(existsSync(new URL('stream.mp3', at)) && credits.includes('stream.mp3'));
+  for (const file of ['stream', ...Object.keys(STEPS).map(ground => `step_${ground}`)]) assert.ok(existsSync(new URL(`${file}.mp3`, at)) && credits.includes(`${file}.mp3`), file);
 });
 
 test('animals are heard where and when they call in the Tatras', () => {
