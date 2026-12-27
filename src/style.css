@@ -1,16 +1,17 @@
 /* Panels of frosted glass, ink text, pill controls, hairline ring + soft shadow. */
 :root{
-  --paper:#f7f7f5; --paper-2:#1a181614; --ink:#1a1816; --ink-2:#4d4846; --muted:#1a1816a6; --accent:#45848d;
+  --paper:#f7f7f5; --paper-2:#1a181614; --ink:#1a1816; --ink-2:#2b2826; --muted:#1a1816d9; --accent:#45848d;
   --lift:0 0 0 1px #0000000f,0 1px 2px #0000000a,0 8px 24px #0000000d;
-  --glass:#f1f2ee57; --on:#1a1816c7; --chosen:#2f6f79d9; --strong:#f1f2ee8f; --label:#f1f2ee73; --link:#1f5b65; --blur:blur(16px) saturate(1.35);
+  --glass:#f1f2ee1f; --on:#1a1816c7; --chosen:#2f6f79d9; --strong:#f1f2ee4d; --label:#f1f2ee40; --link:#0f434c; --blur:blur(5px) saturate(1.1);
   --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%231a1816' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 /* The glass darkens with the mountains behind it. */
 .night{
   --paper:#14191f; --paper-2:#f1f2ee1c; --ink:#eef0ec; --ink-2:#eef0ecc9; --muted:#eef0ecb0;
-  --glass:#262d3557; --on:#eef0ecd1; --chosen:#5f9fa9d9; --strong:#262d359c; --label:#262d3580; --link:#9fd3da; --lift:0 0 0 1px #ffffff14,0 8px 24px #00000033;
+  --glass:#262d351f; --on:#eef0ecd1; --chosen:#5f9fa9d9; --strong:#262d3566; --label:#262d3547; --link:#9fd3da; --lift:0 0 0 1px #ffffff14,0 8px 24px #00000033;
   --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23eef0ec' stroke-width='1.5'/%3E%3C/svg%3E");
 }
+.night{color:var(--ink)}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#1a1816}
 body{font:400 14px/1.4 'Inter Variable',Inter,system-ui,sans-serif;letter-spacing:-.01em;color:var(--ink);-webkit-font-smoothing:antialiased}
@@ -46,6 +47,7 @@ button{cursor:pointer;border:0;background:none}
 #finder,#tools,#info,#mapBox,#forward,#skyPanel,#nameMenu,#modes,#trailMenu,#species,#zenEnd,#gallery{position:fixed}
 #finder,#tools,#info,#skyPanel,#nameMenu,#modes,#trailMenu,#species,#mapBox,#mapClose,#forward,#zenEnd{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
 #compass{position:fixed;top:14px;left:14px;width:58px;height:58px;border-radius:999px;pointer-events:none;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
+#finder:has(#card:not([hidden])){background:var(--strong)}
 #compass path{stroke:var(--muted);stroke-width:2;fill:none}
 #compass .north{fill:#d8453a;stroke:none}
 #compass .south{fill:var(--muted);stroke:none}
@@ -92,9 +94,10 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 #card .actions button{padding:7px 16px;white-space:nowrap;border-radius:999px;background:var(--on);color:var(--paper)}
 #card .actions a{white-space:nowrap;color:var(--link);font-size:11.5px;text-decoration:none}
 
-#info{z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 16px));max-height:calc(100vh - 160px);overflow:auto;padding:20px;border-radius:22px;font-size:12.5px;background:var(--strong)}
+#info{z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:1fr 1fr;gap:32px;width:min(820px,calc(100vw - 16px));max-height:calc(100vh - 160px);overflow:auto;padding:22px 24px;border-radius:22px;font-size:12.5px;background:var(--strong)}
 #info h2{font-size:21px;font-weight:500;letter-spacing:-.03em;margin-bottom:4px}
 #info h3{font-size:12.5px;font-weight:600;margin:16px 0 7px}
+#info h3:first-child{margin-top:7px}
 #info a{color:var(--link)}
 #info dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:baseline}
 #info kbd{display:inline-block;min-width:21px;padding:1px 6px;border-radius:6px;background:var(--paper-2);font:500 11px/1.5 inherit;font-family:inherit;text-align:center}
@@ -105,7 +108,8 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 #tools button:hover,#modes button:hover,#trailMenu button:hover,#month:hover,#sound:hover,#water:hover,#now:hover{background-color:var(--paper-2)}
 #about[aria-expanded=true],.opens[aria-expanded=true]{background:var(--on)!important;color:var(--paper)}
 .opens::after{content:'';display:inline-block;width:5px;height:5px;margin:0 1px 3px 8px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(-45deg) translate(-1px,1px)}
-#tools .pair{display:flex;border-radius:999px;background:var(--paper-2)}
+#tools .pair{display:flex;border-radius:999px}
+#tools .pair,#atlas,#about{background-color:var(--paper-2)}
 #modes,#trailMenu{z-index:3;left:50%;transform:translateX(-50%);bottom:70px;display:flex;gap:2px;padding:5px;border-radius:999px;white-space:nowrap}
 #modes button[aria-pressed=true],#trailMenu button[aria-checked=true]{background:var(--chosen);color:#fff}
 /* The hiker's camp stands beside the hiker's name. */
@@ -158,7 +162,7 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 #card .tags span{padding:3px 10px;border-radius:999px;background:var(--paper-2);font-size:11px}
 #card .mountain{display:block;width:100%;max-width:260px;margin-top:13px}
 #card .mountain path{fill:none;stroke:var(--ink);stroke-width:.7;stroke-dasharray:2 2}
-#card .mountain text{font-size:9.5px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:2.4px;stroke-linejoin:round}
+#card .mountain text{font-size:9.5px;font-weight:600;fill:var(--ink)}
 #card .year{display:grid;grid-template-columns:auto repeat(12,1fr);gap:3px 2px;align-items:center;margin-top:12px;font-size:10.5px}
 #card .year span{padding-right:6px}
 #card .year i{height:9px;border-radius:3px;background:var(--paper-2)}
@@ -209,12 +213,13 @@ body:not(.zen) #zenEnd{display:none}
 @media (max-width:640px){
   #tools{left:8px;right:8px;max-width:none;bottom:14px;justify-content:center;flex-wrap:wrap;border-radius:24px}
   #tools{gap:2px}
+  #info{grid-template-columns:1fr;gap:0}
   #tools button:not(.icon){padding:8px 9px;font-size:13px}
   #tools .icon{width:32px;padding:0}
   #tools #dive[aria-pressed=true]{width:auto;padding:0 9px}
   #pet span,#enter span,#dive[aria-pressed=false] span{position:absolute;clip-path:inset(50%)}
   #tools .opens::after{display:none}
-  #modes,#trailMenu{left:8px;right:8px;bottom:72px;justify-content:center}
+  #modes,#trailMenu{left:8px;right:8px;bottom:72px;justify-content:center;flex-wrap:wrap;border-radius:24px}
   #nameMenu,#species{left:8px;right:8px;width:auto;bottom:72px}
   #skyPanel{bottom:auto;top:78px;left:auto;right:8px;transform:scale(.9);transform-origin:top right}
   #mapBox:not(.big){bottom:auto;top:14px;left:8px;right:auto}

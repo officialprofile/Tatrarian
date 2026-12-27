@@ -102,6 +102,8 @@ const fragmentShader = `
       if (rail > .3 && d < 75.) ballast = railway(ballast, vRel.xz, d, vec3(.2, .2, .21) + sunColor * .06);
       top = mix(top, mix(vec3(.2, .165, .115) * (.45 + .4 * fine.b + .6 * close.a), ballast, rail / road), loose);
       float cover = mix(smoothstep(.3, .7, road), road, smoothstep(250., 900., d));
+      // Tracks are lost to the eye far off, asphalt is not.
+      cover *= 1. - (loose - rail / road) * smoothstep(400., 2200., d);
       base = mix(base, top, cover * (1. - snow * mix(.45, .9, loose)));
       nn = normalize(mix(nn, n, cover * .8));
     }
@@ -138,15 +140,17 @@ const fragmentShader = `
     float drawn = smoothstep(60., 450., d);
     // Metres from the middle of the trail; from afar the line is equally wide everywhere on the screen. Where the texture
     // knows of no trail (alpha 0) nothing is drawn, however wide the line: after a fast flight a tile may still be painted for close by.
-    float off = (1. - trail.a) * reach, broad = clamp(d * .0021, 1.5, 45.), soft = max(fwidth(off), .3 * broad) * .7;
-    float line = smoothstep(broad + soft, broad - soft, off) * smoothstep(.02, .12, trail.a) * mix(1., .62, trailsOn);
+    // painted: 1 where the trails have their colours. In the mode 3 only around the viewer.
+    float painted = trailsOn * (trailsNear > 2.5 ? smoothstep(900., 250., d) : 1.);
+    float off = (1. - trail.a) * reach, broad = clamp(d * mix(.0009, .0021, painted), 1.5, 45.), soft = max(fwidth(off), .3 * broad) * .7;
+    float line = smoothstep(broad + soft, broad - soft, off) * smoothstep(.02, .12, trail.a) * mix(1., .62, painted);
     vec4 gravel = texture2D(grain, p.xz / 9.);
     float worn = smoothstep(.4, .66, texture2D(grain, p.xz / 3.1).a * .6 + gravel.a * .4);
-    // trailsNear: 0 the colour fades from afar, 1 only a few steps away, 2 never.
-    float far = max(drawn, (trailsNear > 1.5 ? 1. : trailsNear * smoothstep(5., 25., d)) * (.15 + .7 * worn)) * trailsOn;
+    // trailsNear: 0 the colour fades from afar, 1 only a few steps away, 2 and 3 never.
+    float far = max(drawn, (trailsNear > 1.5 ? 1. : trailsNear * smoothstep(5., 25., d)) * (.15 + .7 * worn)) * painted;
     vec3 path = mix(vec3(.2, .165, .12) * (.35 + .5 * fine.b + .7 * gravel.a), trail.rgb * mix(.14 + .2 * fine.b + .3 * gravel.a, 1., drawn), far);
     color = mix(color, path * (sunColor * .7 * mix(max(dot(n, sunDir), 0.) * lit, 1., far) + skyColor * .8 + .04 * far * (1. - .8 * night)),
-      mix(smoothstep(2., 1.4, off) * (1. - road * (1. - far)), line, drawn) * mix(1. - .75 * smoothstep(200., 2500., d), 1., trailsOn) * (1. - snow * (1. - far) * .7));
+      mix(smoothstep(2., 1.4, off) * (1. - road * (1. - far)), line, drawn) * mix(1. - smoothstep(150., 1500., d), 1., painted) * (1. - snow * (1. - far) * .7));
 
     if (wet * full > 0. && d > 450. && inLake.x <= 0.) {
       vec4 w = lake(p, 4.);

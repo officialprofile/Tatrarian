@@ -15,7 +15,7 @@ export function createDial(root, hour, onChange, height) {
     const a = (h - 12) / 24 * Math.PI * 2;
     return [C + Math.sin(a) * r, C - Math.cos(a) * r];
   };
-  const svg = node('svg', {viewBox: '0 0 120 120', role: 'slider', tabindex: 0, 'aria-label': 'Pora dnia',
+  const svg = node('svg', {viewBox: '0 0 120 120', role: 'slider', 'aria-label': 'Pora dnia',
     'aria-valuemin': 0, 'aria-valuemax': 24}, root);
   const colours = [[-.2, '#0b1230'], [-.1, '#1c2756'], [-.03, '#7a4a68'], [.06, '#d9774a'], [.16, '#f2c46b'], [.4, '#8cc3ee'], [1, '#6fb1ea']];
   const ring = Array.from({length: 96}, (_, i) => {
@@ -52,10 +52,6 @@ export function createDial(root, hour, onChange, height) {
   };
   svg.addEventListener('pointerdown', e => { svg.setPointerCapture(e.pointerId); follow(e); });
   svg.addEventListener('pointermove', e => { if (svg.hasPointerCapture(e.pointerId)) follow(e); });
-  svg.addEventListener('keydown', e => {
-    const step = {ArrowRight: .25, ArrowUp: .25, ArrowLeft: -.25, ArrowDown: -.25}[e.code];
-    if (step) { e.preventDefault(); e.stopPropagation(); set(hour + step); }
-  });
   paint();
   return {get hour() { return hour; }, set, paint};
 }

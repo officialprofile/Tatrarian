@@ -224,6 +224,11 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
   // ---- falling stones ----
   const stones = [], normal = new T.Vector3(), spun = new T.Quaternion();
   let knocks = 0;
+  // Beyond some 250 m nothing is heard.
+  function knock(x, y, n, strong) {
+    const [loud, delay, pan] = heard(x, y, n, 70);
+    if (loud > .22) sound.knock(loud * loud * strong, delay, pan);
+  }
   function rockfall(line) {
     const {x, n} = line[0], count = floor(rnd(7, STONES + 1));
     stones.length = 0;
@@ -234,8 +239,7 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
       if (r) stones.push({i, r, q, wait: i * rnd(.05, .22), p: new T.Vector3(X, y, -N), v: new T.Vector3(-gx, 1, gn).normalize().multiplyScalar(rnd(.8, 2.4)), spin: new T.Vector3(), calm: 0});
     }
     for (let i = 0; i < 16; i++) puff([x, height(x, n), n], [x + rnd(-9, 9), height(x, n) + rnd(-6, 1), n + rnd(-9, 9)], rnd(2, 6), rnd(4, 9), rnd(1, 5), 0);
-    const [loud, delay, pan] = heard(x, line[0].y, n, 300);
-    sound.knock(loud, delay, pan);
+    knock(x, line[0].y, n, 1);
   }
   function tumble(s, dt) {
     if ((s.wait -= dt) > 0) return;
@@ -260,7 +264,7 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
       if (hit > 2.2) {
         const strong = min(1, hit / 12) * r ** .5, x = p.x, n = -p.z;
         for (let i = 0; i < 1 + 3 * strong; i++) puff([x, p.y - r * .5, n], [x + v.x * .12 + rnd(-2, 2), p.y - r * .5 + rnd(-.5, .5), n - v.z * .12 + rnd(-2, 2)], rnd(.8, 2) + 4 * strong, rnd(2, 6), rnd(.4, 3), uniforms.snowLine.value < p.y ? 1 : 0);
-        if (knocks < time.value) { knocks = time.value + .05; const [loud, delay, pan] = heard(x, p.y, n, 260); sound.knock(loud * strong, delay, pan); }
+        if (knocks < time.value) { knocks = time.value + .05; knock(x, p.y, n, strong); }
       }
       s.calm = speed < .7 ? s.calm + dt : 0;
     }
@@ -270,10 +274,13 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
     put(s.i, p.x, p.y, -p.z, r, s.q);
   }
 
-  let next = 25, what = null, found = [], looks = 0;
+  // Stones: every few minutes at most.
+  const pause = () => rnd(300, 600);
+  let next = 25, rest = pause() / 2, what = null, found = [], looks = 0;
   function begin() {
     const best = found.sort((a, b) => b.score - a.score)[0];
     if (best) what === 'snow' ? avalanche(best.line) : rockfall(best.line);
+    if (best && what === 'rock') rest = pause();
     next = best ? rnd(45, 100) : 6;
     what = null;
     found = [];
@@ -284,10 +291,11 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
   const force = kind => { what = kind; search(kind, 4000, found); return begin(); };
   function update(dt, screen) {
     pixels.value = screen / Math.tan(camera.fov * PI / 360) / 2;
+    rest -= dt;
     if ((next -= dt) < 0) {
       // Look around for a second or so, a few places per frame.
       what ??= !slide && uniforms.snowLine.value < 2300 && random() < .7 ? 'snow' : 'rock';
-      if (what === 'rock' && stones.some(s => s.calm < 1)) next = 5;
+      if (what === 'rock' && rest > 0) { what = null; next = 5; }
       else { search(what, 12, found); if (++looks > 60 || found.length > 5) begin(); }
     }
     if (slide) flow(dt);

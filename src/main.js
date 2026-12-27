@@ -39,6 +39,7 @@ import {createInside} from './inside.js';
 import {createLakeLife, sunkIn} from './lakelife.js';
 import {createAtlas, during} from './atlas.js';
 import {createSeek, distance} from './seek.js';
+import {createInk} from './ink.js';
 
 const $ = id => document.getElementById(id);
 const json = async name => {
@@ -180,7 +181,10 @@ async function start() {
   report();
   $('month').append(...MONTHS.map((m, i) => new Option(m.n, i + 1, false, i + 1 === month)));
   const turn = () => { if (falling(weather.name) !== weather.name) weather.set(falling(weather.name)); report(); relight(); dial.paint(); flora.season(month); flora.flowers.season(month); };
-  $('month').onchange = e => { month = Number(e.target.value); turn(); };
+  // Chosen with the mouse alone: the keys belong to walking and flying.
+  $('month').onchange = e => { month = Number(e.target.value); turn(); e.target.blur(); };
+  $('month').onkeydown = e => { e.preventDefault(); e.target.blur(); };
+  $('month').addEventListener('wheel', e => e.preventDefault(), {passive: false});
   turn();
   // The season, the hour and the weather that are in the Tatras now; they stay until time is let go.
   $('now').onclick = async () => {
@@ -231,8 +235,8 @@ async function start() {
   $('sound').onclick = () => hear(Number($('volume').value) ? 0 : loud);
   $('volume').oninput = () => hear(Number($('volume').value));
   $('volume').onpointerup = () => $('volume').blur();              // the keys go back to walking
-  // The colours of the trails: hidden, fading from afar, fading only close by, or steady.
-  const FADE = ['fade-far', 'fade-near', 'fade-none'];
+  // The colours of the trails: hidden, fading from afar, fading only close by, steady, or only around the viewer.
+  const FADE = ['fade-far', 'fade-near', 'fade-none', 'fade-here'];
   const colour = (on, fade = uniforms.trailsNear.value) => {
     lines = on;
     uniforms.trailsOn.value = on ? 1 : 0;
@@ -416,7 +420,7 @@ async function start() {
     sound.voice(a.kind, 0, a.mesh.position.distanceTo(camera.position));
   });
   addEventListener('keydown', e => {
-    if (e.target.closest?.('input,select')) return;
+    if (e.target.closest?.('input')) return;
     if (e.code === 'KeyM') map.toggle();
     if (e.code === 'KeyE' && !e.repeat && inside.choice) inside.use();
     if (e.code === 'KeyG' && !e.repeat && (petting.on || petting.choice)) petting.toggle();
@@ -430,6 +434,7 @@ async function start() {
   const pace = createPace([{get: () => ratio, set: v => renderer.setPixelRatio(ratio = v), low: Math.min(1, ratio)}, {get: () => reach, set: v => { terrain.reach = reach = v; }, low: .32}]);
   const keepUp = ms => { if (!document.hidden && ms <= 2500 && !missing && !controls.state.travel && performance.now() >= 12000) pace(ms); };
 
+  const ink = createInk(renderer, ['compass', 'here', 'finder', 'skyPanel', 'tools', 'modes', 'nameMenu', 'trailMenu', 'species', 'info'].map($));
   const size = new T.Vector2();
   let shape, previous, slow = 1, env = {height: 1500, ridge: 0, above: 100, forest: false, stream: 999, fall: 999, lake: false};
   renderer.setAnimationLoop(now => {
@@ -510,6 +515,7 @@ async function start() {
     }
     shadows(camera, inside.here ? null : controls.trunk(), inside.here ? [] : animals.living.map(a => a.mesh));
     inside.draw(renderer);
+    ink(dt);
     ui.place();
     $('rose').style.transform = `rotate(${-s.yaw}rad)`;
   });

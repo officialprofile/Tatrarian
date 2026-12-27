@@ -42,7 +42,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
   let drag = null, tapped = null, falling = null, bank = 0, tilt = 0, hover = 0, perch = 0, lastYaw = 0, distance = 4, up = .4, tuck = 0, wet = 0, wake = 0, plunge = 0, rising = false, nose = 0, bow = 0, shoulder = 0, folded = 0, peer = null;
 
   addEventListener('keydown', e => {
-    if (e.target.closest?.('input,select')) return;
+    if (e.target.closest?.('input')) return;
     keys.add(e.code);
     if (/^Arrow|Space/.test(e.code)) e.preventDefault();
     if (e.repeat) return;

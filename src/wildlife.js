@@ -343,7 +343,8 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
     closest(p, reach) {
       let best = null;
       for (const a of living) {
-        if (SPECIES[a.kind].soars || SPECIES[a.kind].creeps || a.flight || a.trunk || Math.abs(a.mesh.position.y - p.y) > 1.1) continue;
+        const {soars, creeps, hops, small} = SPECIES[a.kind];
+        if (soars || creeps || hops || small || a.kind === 'marmot' || Math.abs(a.mesh.position.y - p.y) > 1.1) continue;
         const far = beside(a, p.x, -p.z).gap;
         if (far < reach && (!best || far < best.far)) best = {a, far};
       }
