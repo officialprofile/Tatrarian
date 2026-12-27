@@ -56,7 +56,7 @@ const HEAD = [...FACE,
   part('hair', [0, .018, .1], null, .06, [1.02, .93, .96], {group: -6, cut: true}),
   ...both(m => [part('hair', [m * .043, .054, .092], null, .034, [.9, .9, 1.2], {group: -6, cut: true})])
 ];
-const TONE = Object.fromEntries(Object.entries({skin: '#ca9579', red: '#bd6450', lips: '#b57a69', dark: '#8a5a45', lash: '#2a1c16', hair: '#86673f', shade: '#48331d', beard: '#785a38'}).map(([k, v]) => [k, new T.Color(v)]));
+const TONE = Object.fromEntries(Object.entries({skin: '#ca9579', red: '#bd6450', lips: '#b57a69', dark: '#8a5a45', lash: '#2a1c16', hair: '#6d5231', shade: '#3a2817', beard: '#644a2d'}).map(([k, v]) => [k, new T.Color(v)]));
 
 // Smooth lids around a narrow opening; appended to the head. add(points, colours, how much each has the shading of the face)
 function lids(add) {

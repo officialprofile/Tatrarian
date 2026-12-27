@@ -1,9 +1,13 @@
-// Shaded relief of the whole area. The small map grows when clicked; on the large one a click takes you there.
+// Shaded relief of the whole area. The small map grows when clicked; on the large one, which carries names, a click takes you there.
 // The wheel magnifies both. Under water the map shows the lake alone, with its depths, and in a cave the plan of its passages.
 import {bilinear} from './geo.js';
 
+// The parts of the Tatras and the places everybody looks for come first.
+const PARTS = [['TATRY ZACHODNIE', 9200, 11300], ['TATRY WYSOKIE', 34200, 15100], ['TATRY BIELSKIE', 38700, 18300]];
+const MAIN = ['Zakopane', 'Morskie Oko', 'Wielki Giewont', 'Kasprowy Wierch', 'Rysy', 'Gerlach', 'Łomnica', 'Krywań', 'Dolina Pięciu Stawów Polskich', 'Dolina Gąsienicowa', 'Szczyrbskie Jezioro', 'Świnica', 'Stary Smokowiec', 'Tatrzańska Łomnica', 'Zdziar', 'Wołowiec', 'Baraniec', 'Bystra'];
+
 // hollow(): the cave one is in, or null.
-export function createMinimap(box, canvas, terrain, trails, controls, hollow) {
+export function createMinimap(box, canvas, terrain, {trails, places, valleys}, controls, hollow) {
   const {w, h, height, cover} = terrain.overview, {cell} = terrain.meta, step = cell * terrain.meta.coarse;
   const relief = document.createElement('canvas');
   relief.width = w;
@@ -29,6 +33,16 @@ export function createMinimap(box, canvas, terrain, trails, controls, hollow) {
     if (!curves.has(colour)) curves.set(colour, new Path2D());
     for (const s of t.s) s.forEach(([x, n], i) => curves.get(colour)[i ? 'lineTo' : 'moveTo'](x / step, h - n / step));
   }
+  // Names in the order in which they get room. from: the magnification at which one may appear.
+  const names = PARTS.map(([n, x, y]) => ({n, x, y, part: true, from: 1}));
+  for (const n of MAIN) names.push({...places.filter(p => p.n === n).sort((a, b) => b.r - a.r)[0], from: 1});
+  for (const {n, p} of valleys) if (!MAIN.includes(n)) {
+    let long = 0;
+    for (let i = 1; i < p.length; i++) long += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    names.push({n, long, from: Math.max(1, 3050 / long), spots: [.5, .3, .7, .15, .85].map(t => p[Math.floor(p.length * t)])});
+  }
+  for (const p of places) if (['peak', 'lake', 'hut', 'village', 'clearing', 'saddle'].includes(p.k) && p.r >= 4 && !MAIN.includes(p.n)) names.push({...p, from: Math.max(2, 18 / p.r)});
+  names.splice(PARTS.length + MAIN.length, Infinity, ...names.slice(PARTS.length + MAIN.length).sort((a, b) => a.from - b.from || (b.long || 0) - (a.long || 0) || b.r - a.r));
   canvas.width = 1376;
   canvas.height = Math.round(canvas.width * h / w);
   const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height, MAX = 16, {body} = controls.state;
@@ -63,7 +77,11 @@ export function createMinimap(box, canvas, terrain, trails, controls, hollow) {
     if (!large()) return resize(true);
     const [x, y] = under(pointer(e));
     controls.goTo(x * step, (h - y) * step, 350, 900);
+    resize(false);
   });
+  // The names wait until the map has grown.
+  canvas.addEventListener('transitionend', () => draw());
+  addEventListener('pointerdown', e => { if (!box.contains(e.target)) resize(false); }, true);
   canvas.addEventListener('keydown', e => { if (e.code === 'Enter') resize(!large()); });
   // The lake l and its banks: ground cell by cell, water in finer steps with a line every few metres of depth.
   function sound(l) {
@@ -121,6 +139,30 @@ export function createMinimap(box, canvas, terrain, trails, controls, hollow) {
     zoom = chart ? chart.zoom : 1;
     follow();
   }
+  // Names on the large map, each where no earlier one stands; that of a valley may move along it.
+  function write(k, x0, y0) {
+    const u = W / canvas.clientWidth, taken = [], font = getComputedStyle(box).fontFamily;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    Object.assign(c, {textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', strokeStyle: 'rgba(18,28,22,.6)'});
+    for (const p of names) {
+      if (p.from > zoom || p.part && zoom > 3) continue;
+      const valley = p.spots || p.k === 'valley', dot = !p.part && !valley, size = (p.part ? 15 : 11) * u;
+      const seen = (p.spots || [[p.x, p.y]]).map(([x, n]) => [(x / step - x0) * k, (h - n / step - y0) * k]).filter(([x, y]) => x > 0 && y > 0 && x < W && y < H);
+      if (!seen.length) continue;
+      c.font = `${p.part ? 600 : 500} ${size}px ${font}`;
+      c.letterSpacing = p.part ? `${2.5 * u}px` : '0px';
+      const half = c.measureText(p.n).width / 2 + 4 * u, middle = ([x, y]) => [Math.max(half, Math.min(W - half, x)), dot ? y - 11 * u : y];
+      const spot = seen.find(s => { const [at, top] = middle(s); return top > size && !taken.some(t => Math.abs(t[0] - at) < t[2] + half && Math.abs(t[1] - top) < t[3] + size * .75); });
+      if (!spot) continue;
+      const [x, y] = spot, [at, top] = middle(spot);
+      taken.push([at, top, half, size * .75]);
+      c.fillStyle = p.k === 'lake' ? '#c9ebff' : valley ? '#e6f3c8' : '#fff';
+      c.lineWidth = 3 * u;
+      c.strokeText(p.n, at, top);
+      c.fillText(p.n, at, top);
+      if (dot) { c.beginPath(); c.arc(x, y, 2.2 * u, 0, 7); c.lineWidth = 1.5 * u; c.stroke(); c.fill(); }
+    }
+  }
   function draw() {
     dip();
     // The small map keeps you in the middle.
@@ -134,6 +176,7 @@ export function createMinimap(box, canvas, terrain, trails, controls, hollow) {
     c.lineWidth = W / canvas.clientWidth * Math.min(1.8, .35 + .18 * zoom) / k;
     c.lineJoin = 'round';
     if (!chart?.cave) for (const [colour, path] of curves) { c.strokeStyle = coloured ? colour : '#5d4c3b'; c.stroke(path); }
+    if (large() && !chart && !canvas.getAnimations().length) write(k, x0, y0);
     const s = W / canvas.clientWidth * (large() ? 7.5 : 4.6);
     c.setTransform(1, 0, 0, 1, (body.x / step - x0) * k, (h + body.z / step - y0) * k);
     c.rotate(controls.state.yaw);

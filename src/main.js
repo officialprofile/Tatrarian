@@ -38,6 +38,7 @@ import {createPetting} from './petting.js';
 import {createInside} from './inside.js';
 import {createLakeLife, sunkIn} from './lakelife.js';
 import {createAtlas, during} from './atlas.js';
+import {createSeek, distance} from './seek.js';
 
 const $ = id => document.getElementById(id);
 const json = async name => {
@@ -114,7 +115,7 @@ async function start() {
     dom: {labels: $('labels'), search: $('search'), results: $('results'), card: $('card'), panels: ['tools', 'skyPanel', 'mapBox', 'finder', 'species'].map($)}});
   const caves = createCaves(scene, terrain, uniforms, hollows), rooms = createRooms(scene, terrain, uniforms, buildings, places);
   const inside = createInside({scene, camera, terrain, uniforms, caves, rooms, buildings, controls, camp, curtain: $('curtain')});
-  const map = createMinimap($('mapBox'), $('map'), terrain, trails, controls, () => inside.here?.kind === 'cave' ? inside.here.cave : null);
+  const map = createMinimap($('mapBox'), $('map'), terrain, {trails, places, valleys}, controls, () => inside.here?.kind === 'cave' ? inside.here.cave : null);
   const animals = createWildlife(scene, terrain, flora, buildings, bridges, uniforms, camera, controls.state, {onAppear: (...a) => sound.voice(...a), stream});
   const petting = createPetting(animals, controls.state);
   controls.state.crowd = animals.push;
@@ -333,13 +334,32 @@ async function start() {
   hold.onpointerdown = e => { hold.setPointerCapture(e.pointerId); controls.keys.add('touch-forward'); };
   hold.onpointerup = hold.onpointercancel = () => controls.keys.delete('touch-forward');
 
-  // The atlas can take the hiker to what lives in this landscape: in the right month, next to a flower, into a lake.
-  let quest = null;
+  // The atlas can take the hiker to what lives in this landscape: in the right month, to the nearest place, next to a flower, into a lake.
+  const {seek, holds} = createSeek({species: kinds.species, terrain, flora, trails, trail, street, stream, buildings, bridges, snowLine: uniforms.snowLine});
+  let quest = null, target, patience = 0;
   const wet = kind => kinds.species[kind].group === 'water' || kind === 'newt';
   const appear = kind => {
-    const [x, n, yaw] = kinds.species[kind].go, there = animals.spawn(controls.state.yaw, false, kind, yaw === undefined ? null : {x, n});
+    const {x, n, yaw} = target, there = animals.spawn(controls.state.yaw, false, kind, yaw === undefined ? null : {x, n});
     if (there && yaw !== undefined) controls.look(LOOK(kind)[1]);
     return there;
+  };
+  const head = () => { const {group} = kinds.species[quest]; controls.goTo(target.x, target.n, 0, 0, wet(quest) ? 0 : group !== 'plant' && target.yaw === undefined ? undefined : distance(quest, group), undefined, target.yaw); };
+  // On the spot: wait for the ground in full detail, and go on once if the species is not there after all or hidden.
+  const met = dt => {
+    const s = controls.state, {x, n, yaw} = target;
+    // Something else was chosen on the way.
+    if (s.mode !== 'hiker' || yaw !== undefined && Math.hypot(s.body.x - x, s.body.z + n) > 40) return true;
+    if (wet(quest)) return s.swimming && (controls.dive(), true);
+    const still = !controls.keys.size;
+    if (still && !target.last && yaw !== undefined && !SPECIES[quest]?.soars) {
+      if ((patience -= dt) > 0 && !terrain.fine(Math.floor(x / terrain.size), Math.floor(n / terrain.size))) return false;
+      const other = !holds(quest, target) && seek(quest, x, n);
+      target = {...other || target, last: true};
+      if (other) { head(); return false; }
+    }
+    if (SPECIES[quest]) return appear(quest);
+    if (still && kinds.species[quest].group === 'plant') controls.look(26);
+    return true;
   };
   const visit = kind => {
     const {go, year} = kinds.species[kind], bloom = FLOWERS[kind]?.months, s = SPECIES[kind];
@@ -348,8 +368,11 @@ async function start() {
       quest = kind;
       if (s) animals.expect(kind);
       controls.become('hiker');
-      const [x, n, yaw] = go, near = wet(kind) ? 0 : kinds.species[kind].group === 'plant' ? 1.6 : yaw === undefined ? undefined : s ? LOOK(kind)[0] : 17;
-      controls.goTo(x, n, 0, 0, near, undefined, yaw);
+      // Known places are for species that are not found near by in time.
+      const {body} = controls.state;
+      target = seek(kind, body.x, -body.z) || {x: go[0], n: go[1], yaw: go[2]};
+      patience = 4;
+      head();
     });
   };
   const atlas = createAtlas(kinds, $('species'), {ui, show: visit, picked: () => open(), hear: kind => sound.voice(kind, 0, 3),
@@ -460,7 +483,7 @@ async function start() {
     sky.uniforms.time.value = now / 1000;
     // Fog and far plane are handled by the shader; lambert objects use lights.
     inside.update(dt, eye);
-    if (quest && !s.travel && (wet(quest) ? s.swimming && (controls.dive(), true) : !SPECIES[quest] || appear(quest) || s.mode !== 'hiker')) quest = null;
+    if (quest && !s.travel && met(dt)) quest = null;
     animals.update(dt, s.yaw, above, winter || weather.now.thunder > .5, s.mode === 'hiker' && !s.travel && !inside.here, month);
     petting.update(dt);
     life.update(dt, now / 1000, renderer.domElement.height, camera, s.mode === 'hiker' ? s.body : eye, s.diving);

@@ -71,7 +71,8 @@ const BUILD = {lynx: [.8, .42, .15], bear: [.9, .72, .34], deer: [1, .8, .25], c
 const LONG = 1.5;      // from the middle of the body to the nose, at most
 
 // How far from it the hiker is put to see it, and how much the picture is enlarged then (the angle of view).
-export const LOOK = kind => { const {hops, creeps, small, strolls, clings} = SPECIES[kind]; return creeps ? [kind === 'viper' ? 2.4 : 1.8, 22] : clings ? [3.2, 30] : strolls ? [5, 36] : hops || small ? [2.4, 23] : [9, 46]; };
+const LOW = ['marmot', 'fox'];
+export const LOOK = kind => { const {soars, hops, creeps, small, strolls, clings} = SPECIES[kind]; return soars ? [12, 50] : creeps ? [kind === 'viper' ? 2.4 : 1.8, 22] : clings ? [3.2, 30] : strolls || LOW.includes(kind) ? [5, 36] : hops || small ? [2.4, 23] : [9, 46]; };
 
 // you: {body, speed}, in scene coordinates.
 export function createWildlife(scene, terrain, flora, buildings, bridges, uniforms, camera, you, {onAppear, stream}) {
@@ -121,8 +122,8 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
   // Look for a suitable spot ahead of the camera and settle a whole family there.
   // only: of this kind, wherever that is, small ones a few steps from the hiker; birds that soar circle in front of the eyes; spot: right there.
   function spawn(yaw, winter, only, spot) {
-    if (spot) {
-      const {group: [least, most], creeps, strolls, hops, small, clings} = SPECIES[only], wide = clings ? 0 : creeps ? .25 : strolls ? 1.4 : hops || small ? .5 : 3;
+    if (spot && !SPECIES[only].soars) {
+      const {group: [least, most], creeps, strolls, hops, small, clings} = SPECIES[only], wide = clings ? 0 : creeps ? .25 : strolls || LOW.includes(only) ? 1.4 : hops || small ? .5 : 3;
       if (!ready.has(dressed(only))) return;
       for (let k = Math.min(3, Math.floor(least + Math.random() * (most - least + 1))); k > 0; k--) add(only, spot.x + (Math.random() - .5) * wide * 2, spot.n + (Math.random() - .5) * wide * 2, spot);
       asked = null;
@@ -148,7 +149,8 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
         const px = x + (Math.random() - .5) * wide * 2, pn = n + (Math.random() - .5) * wide * 2;
         if (!s.soars && (terrain.water(px, pn) > terrain.height(px, pn) || steepness(px, pn) > 1.4 || buildings.push({x: px, n: pn}, 1).x !== px || bridges.near(px, pn, terrain.height(px, pn), LONG + .3))) continue;
         const a = add(kind, px, pn, herd, !only);
-        if (only && soars) Object.assign(a, {radius: 30 + Math.random() * 20, alt: 14 + Math.random() * 16});
+        // Above the one who looks, also when that is on a summit.
+        if (only && soars) Object.assign(a, {radius: 30 + Math.random() * 20, alt: 14 + Math.random() * 16, level: you.body.y});
         k--;
       }
       if (Math.random() < (s.calls || 0)) onAppear(kind, Math.sin(dir - yaw), d);
@@ -168,7 +170,7 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
     if (s.soars) {
       a.phase += dt * 9 / a.radius;
       const x = a.x + Math.sin(a.phase) * a.radius, n = a.n + Math.cos(a.phase) * a.radius;
-      m.position.set(x, Math.max(terrain.height(x, n), terrain.height(a.x, a.n)) + a.alt, -n);
+      m.position.set(x, Math.max(terrain.height(x, n), a.level ?? terrain.height(a.x, a.n)) + a.alt, -n);
       // Leaning into the circle.
       m.rotation.set(0, Math.PI - a.phase - Math.PI / 2, .32, 'YXZ');
       a.body.update(dt, {bank: .32, rate: {eagle: .5, falcon: 1.1}[a.kind] || .75, glide: {eagle: .8, falcon: .3}[a.kind] || .1});

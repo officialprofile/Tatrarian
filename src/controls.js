@@ -95,6 +95,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     state.seated = state.diving = false;
     state.errand = state.inside = climbing = null;
     falling = null;
+    if (peer) peer.shut = true;
   }
   // Animals change into each other through a glide; the ghost starts where the eye is.
   function become(mode) {
@@ -211,7 +212,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     const from = state.yaw + (walks && near ? .55 : 0), tx = clamp(x - sin(from) * back, 60, terrain.width - 60), tn = clamp(n - cos(from) * back, 60, terrain.depth - 60);
     const y = walks ? above(tx, tn) : spot.y || max(ground(tx, tn) + terrain.canopy(tx, tn) + 8, terrain.top(x, n) + high);
     const to = new T.Vector3(tx, y, -tn);
-    fly(to, walks ? near === undefined ? -.08 : near < 1.7 ? -.32 : near < 3 ? -.41 : near < 12 ? -.12 : .2 : atan2(ground(x, n) - y, back), mode, clamp(state.body.distanceTo(to) / 2500, 2.2, 5), mode === 'eagle' ? 'eagle' : 'ghost');
+    fly(to, walks ? near === undefined ? -.08 : near < 1.7 ? -.46 : near < 3 ? -.41 : near < 12 ? -.12 : .2 : atan2(ground(x, n) - y, back), mode, clamp(state.body.distanceTo(to) / 2500, 2.2, 5), mode === 'eagle' ? 'eagle' : 'ghost');
   }
 
   function travel(dt) {
@@ -656,7 +657,7 @@ export function createControls(canvas, camera, scene, terrain, flora, buildings,
     else moveWalker(dt, state.mode);
     if (!WALK[state.mode]) { state.swimming = state.diving = false; wake = 0; }
     lastYaw = state.yaw;
-    if (peer && !state.travel) {
+    if (peer && (peer.shut || !state.travel)) {
       peer.shut ||= state.mode !== 'hiker' || keys.size > 0 || Boolean(state.inside);
       const fov = peer.shut ? FOV[1] : min(FOV[1], peer.fov);
       view(camera.fov + (fov - camera.fov) * ease(dt, 3));

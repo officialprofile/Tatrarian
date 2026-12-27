@@ -83,23 +83,27 @@ export function createPrecipitation(scene) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 6), 3));
   g.setAttribute('seed', new T.BufferAttribute(seed, 4));
-  const uniforms = {time: {value: 0}, way: {value: new T.Vector2()}, fall: {value: 30}, drift: {value: 4}, length: {value: .9},
-    flake: {value: 0}, opacity: {value: .4}};
+  const uniforms = {time: {value: 0}, way: {value: new T.Vector2()}, fall: {value: 30}, drift: {value: 4}, length: {value: .6},
+    flake: {value: 0}, opacity: {value: .4}, air: {value: new T.Color()}};
   const lines = new T.LineSegments(g, new T.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `
-      attribute vec4 seed; uniform float time, fall, drift, length, flake; uniform vec2 way;
+      attribute vec4 seed; uniform float time, fall, drift, length, flake; uniform vec2 way; varying float faint;
       void main(){
         float box = ${box}.;
         vec3 p = seed.xyz * box;
         p.y -= way.y * (.8 + .4 * seed.x);
         p.x += way.x + flake * sin(time * 1.3 + seed.z * 40.) * 1.5;
         p = mod(p - cameraPosition, box) - box * .5 + cameraPosition;
+        // A drop thins out towards its tail and right in front of the eye.
+        faint = mix((1. - seed.w) * smoothstep(2., 14., distance(p, cameraPosition)), 1., flake);
         p += seed.w * vec3(-drift / fall, 1., 0.) * mix(length, .09, flake);
         p.x += seed.w * flake * .07;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
-    fragmentShader: 'uniform float opacity; void main(){ gl_FragColor = vec4(.82, .86, .92, opacity); }'
+    // Rain is a little lighter than the air behind it, snow is white.
+    fragmentShader: `uniform float opacity, flake; uniform vec3 air; varying float faint;
+      void main(){ gl_FragColor = vec4(mix(pow(air, vec3(.4545)) * 1.12 + .05, vec3(.82, .86, .92), flake), opacity * faint); }`
   }));
   lines.frustumCulled = false;
   lines.renderOrder = 6;                       // after the water, or it would paint over the drops in front of it
@@ -114,12 +118,13 @@ export function createPrecipitation(scene) {
     const dt = Math.min(.1, time - uniforms.time.value), {way} = uniforms;
     uniforms.time.value = time;
     uniforms.flake.value = snow ? 1 : 0;
-    uniforms.fall.value = snow ? 3 : 32;
+    uniforms.fall.value = snow ? 3 : 22;
+    uniforms.air.value.copy(scene.fog.color);
     uniforms.drift.value = weather.wind * (snow ? 1.2 : 3);
     // How far they have come, step by step: the wind changes.
     way.value.x = (way.value.x + dt * uniforms.drift.value) % box;
     way.value.y += dt * uniforms.fall.value;
-    uniforms.opacity.value = snow ? .85 : .35 * Math.min(1, amount);
+    uniforms.opacity.value = snow ? .85 : .42 * Math.min(1, amount);
     g.setDrawRange(0, Math.floor(count * Math.min(1, amount * .7)) * 2);
   };
 }

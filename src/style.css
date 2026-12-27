@@ -175,7 +175,7 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 
 #mapBox{right:14px;bottom:14px;padding:4px;border-radius:18px}
 #map{display:block;width:172px;border-radius:14px;touch-action:none;cursor:zoom-in;transition:width .25s}
-#mapBox.big{z-index:4;bottom:72px}
+#mapBox.big{z-index:4;right:auto;bottom:auto;left:50%;top:50%;transform:translate(-50%,-50%)}
 #mapBox.big #map{width:min(1000px,calc(100vw - 36px),calc((100vh - 130px)*1.8));cursor:crosshair}
 #mapClose{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:999px}
 #mapBox:not(.big) #mapClose{display:none}
@@ -204,7 +204,7 @@ body:not(.zen) #zenEnd{display:none}
 .zen:not(.awake) #scene{cursor:none}
 .zen #forward{opacity:.35}
 @media (max-height:780px){#finder{max-height:calc(100vh - 100px)}body:has(#card:not([hidden])) #mapBox:not(.big){display:none}}
-@media (max-width:1220px){#tools{left:auto;right:14px;transform:none;max-width:calc(100vw - 198px)}#nameMenu,#modes,#trailMenu,#species{left:auto;right:14px;transform:none}#species{width:min(760px,calc(100vw - 210px))}#mapBox{bottom:76px}#mapBox.big{bottom:76px}}
+@media (max-width:1220px){#tools{left:auto;right:14px;transform:none;max-width:calc(100vw - 198px)}#nameMenu,#modes,#trailMenu,#species{left:auto;right:14px;transform:none}#species{width:min(760px,calc(100vw - 210px))}#mapBox{bottom:76px}}
 @media (max-width:900px){#here{top:72px;max-width:calc(100vw - 32px)}#tools{flex-wrap:wrap;justify-content:flex-end;border-radius:24px}#nameMenu,#modes,#trailMenu,#species{bottom:116px}}
 @media (max-width:640px){
   #tools{left:8px;right:8px;max-width:none;bottom:14px;justify-content:center;flex-wrap:wrap;border-radius:24px}
@@ -217,7 +217,7 @@ body:not(.zen) #zenEnd{display:none}
   #modes,#trailMenu{left:8px;right:8px;bottom:72px;justify-content:center}
   #nameMenu,#species{left:8px;right:8px;width:auto;bottom:72px}
   #skyPanel{bottom:auto;top:78px;left:auto;right:8px;transform:scale(.9);transform-origin:top right}
-  #mapBox,#mapBox.big{bottom:auto;top:14px;left:8px;right:auto}
+  #mapBox:not(.big){bottom:auto;top:14px;left:8px;right:auto}
   #map{width:92px}
   #compass{top:92px;left:8px}
   #here{top:312px;font-size:18px}
