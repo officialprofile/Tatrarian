@@ -113,7 +113,7 @@ async function start() {
   // Crosses and towers, the fire and the tent stand in the way like stones do.
   flora.push = (p, gap, trunks, y) => life.sunken.push(camp.push(landmarks.push(push(p, gap, trunks, y), gap), gap), gap, y);
   const ui = createPlaces({places, valleys, trails, marks, terrain, buildings, camera, controls, gallery: createGallery($('gallery')), enter: p => inside.way(p),
-    dom: {labels: $('labels'), search: $('search'), results: $('results'), card: $('card'), panels: ['tools', 'skyPanel', 'mapBox', 'finder', 'species'].map($)}});
+    dom: {labels: $('labels'), search: $('search'), results: $('results'), card: $('card'), panels: [...['tools', 'skyPanel', 'mapBox', 'finder', 'species'].map($), ...$('keys').children]}});
   const caves = createCaves(scene, terrain, uniforms, hollows), rooms = createRooms(scene, terrain, uniforms, buildings, places);
   const inside = createInside({scene, camera, terrain, uniforms, caves, rooms, buildings, controls, camp, curtain: $('curtain')});
   const map = createMinimap($('mapBox'), $('map'), terrain, {trails, places, valleys}, controls, () => inside.here?.kind === 'cave' ? inside.here.cave : null);
@@ -295,7 +295,7 @@ async function start() {
   // Menus above the bar: one at a time.
   const menus = {who: 'modes', names: 'nameMenu', trails: 'trailMenu', atlas: 'species', about: 'info'};
   const open = id => {
-    if (id) map.resize(false);
+    if (id) { map.resize(false); $('keys').hidden = true; }
     for (const [button, menu] of Object.entries(menus)) {
       $(menu).hidden = button !== id;
       $(button).setAttribute('aria-expanded', String(button === id));
@@ -521,6 +521,8 @@ async function start() {
     $('rose').style.transform = `rotate(${-s.yaw}rad)`;
   });
   $('loading').hidden = true;
+  $('keys').hidden = false;
+  setTimeout(() => { $('keys').hidden = true; }, 9000);
   if (import.meta.env.DEV || location.search.includes('debug')) {
     window.tatrarian = {T, lifts, roads, bridges, trail, stream, trails, streams, uniforms, buildings, weather, dial, scene, flora, camera, controls, terrain, animals, ui, places, camp, petting, life, renderer, sound, slides, caves, rooms, inside};
   }
