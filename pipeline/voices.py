@@ -45,7 +45,7 @@ STREAM = FREESOUND % 841365, 'potok Bystra w Zakopanem, GirlWithSoundRecorder', 
 STEPS = {
     'grass': (852318, 'soundandmelodies', 0, 67, 80), 'forest': (437455, 'devy32', 0, 80, 170), 'gravel': (750797, 'simonjeffery13', 0, 37, 110),
     'scree': (825854, 'Vrymaa', 0, 38, 110),
-    'rock': (770085, 'Vrymaa', 0, 16, 80), 'snow': (719624, 'msimmonsvoice', 0, 56, 90), 'ice': (732880, 'SoundsLikeYukon', 0, 12, 90),
+    'rock': (770085, 'Vrymaa', 0, 16, 80), 'snow': (553122, 'MPTSound', 0, 65, 90), 'ice': (563745, 'jamesdrake89', 0, 37, 90),
     'wade': (861369, 'ChristopherJngs', 0, 8.8, 90), 'floor': (565716, 'ralph.whitehead', 0, 59, 60)
 }
 # Bush-crickets on a summer night, each a loop of CHIRPS seconds: (recording, author, from this second on, lowest and highest tone in Hz, only the chirps).

@@ -61,10 +61,21 @@ export function sunDirection(hour, month) {
   ];
 }
 
+// The moon among the stars of the month, [east, up, north]. Three quarters of it are lit, and it goes round with them: from January to June
+// it waxes and shines from dusk, later it wanes and rises in the evening or at night. So it climbs at least 25 degrees in every
+// month, and every night has a dark part too.
+export function moonDirection(hour, month) {
+  const rad = Math.PI / 180, day = month * 30.4 - 15, tilt = 23.44 * rad;
+  const long = (280.5 + .9856 * day + 1.915 * Math.sin((357.5 + .9856 * day) * rad) + (month < 7 ? 120 : 240)) * rad;
+  const star = [Math.cos(long), Math.sin(long) * Math.cos(tilt), Math.sin(long) * Math.sin(tilt)], m = skyTurn(hour, month);
+  const [e, up, south] = [0, 3, 6].map(i => m[i] * star[0] + m[i + 1] * star[1] + m[i + 2] * star[2]);
+  return [e, up, -south];
+}
+
 // How the sky is turned at the same place and time: rows of the matrix from the places of stars (x to right ascension 0,
 // y to 6 h, z to the pole) to [east, up, south], the axes of the scene.
 export function skyTurn(hour, month) {
-  const rad = Math.PI / 180, lat = 49.2 * rad, sun = hour - (month > 3 && month < 11 ? 1 : 0) + (20 - 15) / 15 - 12, day = month * 30.4 - 15 + sun / 24;
+  const rad = Math.PI / 180, lat = 49.2 * rad, sun = hour - (month > 3 && month < 11 ? 1 : 0) + (20 - 15) / 15 - 12, day = month * 30.4 - 15 + (sun + 24) % 24 / 24;      // counted from noon: no leap at midnight
   // Local sidereal time: what crosses the meridian in the south now.
   const t = (sun * 15 + 280.5 + .9856 * day) * rad, s = Math.sin(t), c = Math.cos(t), S = Math.sin(lat), C = Math.cos(lat);
   return [-s, c, 0, C * c, C * s, S, S * c, S * s, -C];

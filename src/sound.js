@@ -5,8 +5,9 @@ export const CLIPS = {dunnock: [2, .16], ouzel: [2, .2], pipit: [2, .13], redsta
   chaffinch: [2, .16], cuckoo: [2, .3], woodpecker: [1, .22], nutcracker: [2, .16], raven: [2, .3], owl: [2, .3], tengmalm: [1, .25], pygmy: [1, .2], marmot: [2, .2], chamois: [2, .15], deer: [3, .5],
   bear: [4, .3], fox: [4, .22], lynx: [3, .25], eagle: [2, .15], falcon: [2, .15]};
 // Steps in public/voices, step_<ground>.mp3: eight in each, one every SLOT seconds; how loud they are.
-export const STEPS = {grass: .19, forest: .09, gravel: .1, scree: .125, rock: .12, snow: .21, ice: .07, wade: .13, floor: .35};
+export const STEPS = {grass: .19, forest: .09, gravel: .1, scree: .125, rock: .12, snow: .125, ice: .1, wade: .13, floor: .35};
 const SLOT = .6;
+const CRISP = {snow: 2.2, ice: 2.5};      // the crunch lies in the high tones, more of them are let through
 const LOOP = 40;      // seconds of stream.mp3, which runs over by a tenth of a second at both ends
 const SONG = 26;      // the same of the bush-crickets
 
@@ -198,7 +199,7 @@ export function createSound() {
     src.playbackRate.value = rnd(.93, 1.05);
     // A light step is duller as well as quieter.
     soft.type = 'lowpass';
-    soft.frequency.value = 1400 + 3000 * weight;
+    soft.frequency.value = (1400 + 3000 * weight) * (CRISP[ground] || 1);
     amp.gain.value = STEPS[ground] * weight * rnd(.7, 1);
     side.pan.value = pan;
     back.gain.value = .3;

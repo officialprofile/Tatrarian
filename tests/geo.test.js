@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {unpackHeight, bilinear, belt, lineDistance, sunDirection, skyTurn, hitTerrain} from '../src/geo.js';
+import {unpackHeight, bilinear, belt, lineDistance, sunDirection, moonDirection, skyTurn, hitTerrain} from '../src/geo.js';
 import {decode, distanceIndex, FAR} from '../src/paths.js';
 import {WEATHER, createWeather, preset, tatraTime} from '../src/weather.js';
 import {MONTHS} from '../src/season.js';
@@ -70,6 +70,21 @@ test('stars stand where they do over the Tatras', () => {
   assert.ok(Math.abs(alt - Math.asin(up) * 180 / Math.PI) < 1.5 && Math.abs(side - Math.atan2(-e, -north) * 180 / Math.PI) < 2.5, `${alt} ${side}`);
   assert.ok(seen(23.5, 7, 18.62, 38.78)[0] > 75, 'Vega high on a July night');
   assert.ok(seen(23, 1, 5.6, -1)[0] > 30 && seen(23, 7, 5.6, -1)[0] < 0, 'Orion belongs to winter');
+});
+
+test('the moon rises in the east, wanders and sets in the west', () => {
+  for (let month = 1; month <= 12; month++) {
+    let top = 0, dark = 0;
+    for (let h = 0; h < 24; h += .1) {
+      const a = moonDirection(h, month), b = moonDirection((h + .1) % 24, month), step = Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI;
+      const night = sunDirection(h, month)[1] < -.2;
+      if (a[1] > 0) assert.ok(step > .9 && step < 1.6, `moves evenly, also at midnight: ${month} ${h} ${step}`);
+      if (a[1] < 0 && b[1] >= 0) assert.ok(a[0] > .7, 'rises in the east');
+      if (a[1] >= 0 && b[1] < 0) assert.ok(a[0] < -.7, 'sets in the west');
+      if (night) { top = Math.max(top, a[1]); dark += a[1] < 0 ? .1 : 0; }
+    }
+    assert.ok(top > .4 && dark > .4, `high enough, and some of the night without it: ${month} ${top} ${dark}`);
+  }
 });
 
 test('a ray finds the ground', () => {

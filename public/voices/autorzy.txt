@@ -52,7 +52,7 @@ step_forest.mp3: devy32, CC0, https://freesound.org/s/437455/
 step_gravel.mp3: simonjeffery13, CC0, https://freesound.org/s/750797/
 step_scree.mp3: Vrymaa, CC0, https://freesound.org/s/825854/
 step_rock.mp3: Vrymaa, CC0, https://freesound.org/s/770085/
-step_snow.mp3: msimmonsvoice, CC0, https://freesound.org/s/719624/
-step_ice.mp3: SoundsLikeYukon, CC0, https://freesound.org/s/732880/
+step_snow.mp3: MPTSound, CC0, https://freesound.org/s/553122/
+step_ice.mp3: jamesdrake89, CC0, https://freesound.org/s/563745/
 step_wade.mp3: ChristopherJngs, CC0, https://freesound.org/s/861369/
 step_floor.mp3: ralph.whitehead, CC0, https://freesound.org/s/565716/

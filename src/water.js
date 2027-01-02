@@ -2,6 +2,9 @@
 import * as T from 'three';
 import {LIGHT, AIR, PROJECT} from './shading.js';
 
+// 1 when lakes and streams are hard (terrain.frozen in main.js): nothing moves on them any more.
+const FROZEN = 'float frozen(){ return smoothstep(1100., 975., snowLine); }';
+
 // The water surface as premultiplied colour and opacity. (Multiply by the opacity again only after the
 // colour-space conversion: the blending happens in sRGB.)
 export const WATER = `
@@ -11,7 +14,7 @@ export const WATER = `
     vec3 c = mix(fogColor, zenith, pow(max(d.y, 0.), .55));
     return mix(c, fogColor * .75 + sunColor * .2 * (1. - clouds), clouds * .55);
   }
-  float frozen(){ return smoothstep(1100., 850., snowLine); }
+  ${FROZEN}
   // The mirrored ray walks over the 20 m relief until it meets a mountain or a forest.
   vec3 mirror(vec3 p, vec3 d){
     float t = 9., last = 0.; bool hit = false; vec3 q;
@@ -85,7 +88,7 @@ export const WATER = `
     if (rain > .01 && d < 60.) w += (drops(q * 1.6, time * 1.7) + drops(q * 2.3 + 7.3, time * 2.1)) * .5 * min(rain, 1.) * (1. - d / 60.);
     vec2 away = q - body.xz; float r = length(away);
     if (ripple > .01 && r < 14.) w += away / max(r, .05) * sin(r * 5.5 - time * 7.) * exp(-r * .38) * ripple * smoothstep(.1, .5, r) * .28;
-    w *= 1. - .97 * ice;
+    w *= 1. - ice;
     vec3 n = normalize(vec3(-w.x, 1., -w.y));
     float cosine = max(dot(view, n), .02), fresnel = .02 + .98 * pow(1. - cosine, 5.);
     vec3 out_ = reflect(-view, n); out_.y = abs(out_.y) + .004;
@@ -185,12 +188,12 @@ const SLIDING = `
   vec4 sliding(sampler2D map, vec2 st, float speed, vec2 scale, float beat){
     float a = fract(time / beat), b = fract(time / beat + .5);
     vec4 A = texture2D(map, (st - vec2(0., speed * beat * a)) / scale), B = texture2D(map, (st - vec2(0., speed * beat * b)) / scale + vec2(.37, .61));
-    return mix(B, A, 1. - abs(2. * a - 1.));
+    return speed > 0. ? mix(B, A, 1. - abs(2. * a - 1.)) : A;
   }`;
 
 // WAVES: the fine surface close by, which really rises and falls.
 // flow: across (-1..1), along (m), speed, whiteness; dir: down the stream; rock: a stone just below, a stone just above this point.
-const streamVertex = `${LIGHT} ${PROJECT} ${SLIDING}
+const streamVertex = `${LIGHT} ${PROJECT} ${SLIDING} ${FROZEN}
   attribute vec4 flow; attribute float half_;
   varying vec3 vWorld; varying vec4 vFlow; varying float vHalf; uniform float wind;
   #ifdef WAVES
@@ -198,7 +201,7 @@ const streamVertex = `${LIGHT} ${PROJECT} ${SLIDING}
     float amp(){ return min(.42, (.05 + .075 * flow.z) * min(1., half_ / 1.1)) * (1. + .5 * flow.w); }
     // Humps standing over hidden stones, smaller waves running down with the water.
     float wave(vec2 st){
-      float run = 1. - smoothstep(1100., 850., snowLine), u = st.x / half_;
+      float run = 1. - frozen(), u = st.x / half_;
       float h = (texture2D(grain, st / vec2(9., 12.)).r - .5) * 1.7 + (texture2D(grain, st / vec2(3.4, 4.6) + .31).r - .5) * .9;
       h += (sliding(grain, st, flow.z * .55, vec2(6., 7.5), 1.9).r - .5) * 1.3 + (sliding(grain, st + 5.3, flow.z * .9, vec2(2.1, 2.7), .9).r - .5) * .7;
       return h * run * (1. - .75 * u * u);
@@ -272,9 +275,9 @@ const streamFragment = `${LIGHT} ${AIR} ${WATER} ${SLIDING}
 
 // Spray: soft puffs thrown up where the water lands.
 const mistVertex = `${PROJECT}
-  attribute vec4 puff; uniform vec2 gone; uniform float time, wind, snowLine, pixels; varying float vFade; varying vec3 vWorld;
+  attribute vec4 puff; uniform vec2 gone; uniform float time, wind, snowLine, pixels; ${FROZEN} varying float vFade; varying vec3 vWorld;
   void main(){
-    float k = fract(time * (.16 + .12 * puff.x) + puff.y), run = 1. - smoothstep(1100., 850., snowLine);
+    float k = fract(time * (.16 + .12 * puff.x) + puff.y), run = 1. - frozen();
     vec3 p = position;
     p.x += (puff.x - .5) * puff.w * 2. + k * 1.6 * wind;
     p.z += (puff.z - .5) * puff.w * 2. + k * .7 * wind;
