@@ -13,6 +13,7 @@ import {createMinimap} from './minimap.js';
 import {createSound} from './sound.js';
 import {createNotice, whereabouts} from './notice.js';
 import {createSlides} from './slides.js';
+import {createSettings} from './settings.js';
 import {createWildlife, SPECIES, LOOK} from './wildlife.js';
 import {lineDistance, sunDirection} from './geo.js';
 import {MONTHS} from './season.js';
@@ -113,8 +114,8 @@ async function start() {
   const camp = createCamp(scene, terrain, flora, buildings, uniforms, controls.bodies.hiker, (x, n) => Math.min(stream(x, n), trail(x, n))), {push} = flora;
   // Crosses and towers, the fire and the tent stand in the way like stones do.
   flora.push = (p, gap, trunks, y) => life.sunken.push(camp.push(landmarks.push(push(p, gap, trunks, y), gap), gap), gap, y);
-  const ui = createPlaces({places, valleys, trails, marks, terrain, buildings, camera, controls, gallery: createGallery($('gallery')), enter: p => inside.way(p),
-    dom: {labels: $('labels'), search: $('search'), results: $('results'), card: $('card'), panels: [...['tools', 'skyPanel', 'mapBox', 'finder', 'species'].map($), ...$('keys').children]}});
+  const ui = createPlaces({places, valleys, trails, marks, terrain, buildings, camera, controls, gallery: createGallery($('gallery')), enter: p => inside.way(p), fog: () => uniforms.density.value,
+    dom: {labels: $('labels'), search: $('search'), results: $('results'), card: $('card'), panels: [...['tools', 'skyPanel', 'months', 'mapBox', 'finder', 'species'].map($), ...$('keys').children]}});
   const caves = createCaves(scene, terrain, uniforms, hollows), rooms = createRooms(scene, terrain, uniforms, buildings, places);
   const inside = createInside({scene, camera, terrain, uniforms, caves, rooms, buildings, controls, camp, curtain: $('curtain')});
   const map = createMinimap($('mapBox'), $('map'), terrain, {trails, places, valleys}, controls, () => inside.here?.kind === 'cave' ? inside.here.cave : null);
@@ -181,18 +182,32 @@ async function start() {
   // One button for everything that changes by itself: the time of day and the weather.
   $('flow').onclick = () => { weather.playing = !weather.playing; report(); };
   report();
-  $('month').append(...MONTHS.map((m, i) => new Option(m.n, i + 1, false, i + 1 === month)));
-  const turn = () => { if (falling(weather.name) !== weather.name) weather.set(falling(weather.name)); report(); relight(); dial.paint(); flora.season(month); flora.flowers.season(month); };
   // Chosen with the mouse alone: the keys belong to walking and flying.
-  $('month').onchange = e => { month = Number(e.target.value); turn(); e.target.blur(); };
-  $('month').onkeydown = e => { e.preventDefault(); e.target.blur(); };
-  $('month').addEventListener('wheel', e => e.preventDefault(), {passive: false});
+  $('months').append(...MONTHS.map(({n}, i) => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.tabIndex = -1;
+    b.setAttribute('role', 'radio');
+    b.onclick = () => { month = i + 1; turn(); open(); };
+    return b;
+  }));
+  const turn = () => {
+    const {n} = MONTHS[month - 1];
+    $('month').textContent = n;
+    $('month').setAttribute('aria-label', `Miesiąc: ${n}`);
+    [...$('months').children].forEach((b, i) => b.setAttribute('aria-checked', String(i + 1 === month)));
+    if (falling(weather.name) !== weather.name) weather.set(falling(weather.name));
+    report();
+    relight();
+    dial.paint();
+    flora.season(month);
+    flora.flowers.season(month);
+  };
   turn();
   // The season, the hour and the weather that are in the Tatras now; they stay until time is let go.
   $('now').onclick = async () => {
     const b = $('now'), text = b.textContent, now = tatraTime(new Date());
     month = now.month;
-    $('month').value = month;
     dial.set(now.hour, false);
     turn();
     weather.playing = false;
@@ -294,7 +309,7 @@ async function start() {
   };
 
   // Menus above the bar: one at a time.
-  const menus = {who: 'modes', names: 'nameMenu', trails: 'trailMenu', atlas: 'species', about: 'info'};
+  const menus = {who: 'modes', names: 'nameMenu', trails: 'trailMenu', atlas: 'species', about: 'info', month: 'months'};
   const open = id => {
     if (id) { map.resize(false); $('keys').hidden = true; }
     for (const [button, menu] of Object.entries(menus)) {
@@ -304,8 +319,21 @@ async function start() {
     if (id === 'atlas') atlas.fill();
   };
   for (const [button, menu] of Object.entries(menus)) $(button).onclick = () => open($(menu).hidden && button);
+  $('month').addEventListener('click', () => $('month').blur());
   $('info').querySelector('.close').onclick = () => open();
   canvas.addEventListener('pointerdown', () => open());
+  const settings = createSettings(() => localStorage);
+  const obey = () => {
+    const {hint, slides: falls, animals: many} = settings.now;
+    $('hint').setAttribute('aria-checked', String(hint === 1));
+    for (const id of ['slides', 'animals']) [...$(id).children].forEach((b, i) => b.setAttribute('aria-checked', String(i === settings.now[id])));
+    slides.often(falls);
+    animals.many(many);
+    life.many(many);
+  };
+  $('hint').onclick = () => { settings.set('hint', 1 - settings.now.hint); obey(); };
+  for (const id of ['slides', 'animals']) [...$(id).children].forEach((b, i) => { b.onclick = () => { settings.set(id, i); obey(); }; });
+  obey();
   for (const mode of MODES) $(mode).onclick = () => { controls.become(mode); open(); };
 
   // Names: what kinds, and how many.
@@ -370,9 +398,10 @@ async function start() {
   const visit = kind => {
     const {go, year} = kinds.species[kind], bloom = FLOWERS[kind]?.months, s = SPECIES[kind];
     return go && (() => {
-      if (bloom ? !bloom.includes(month) : s?.months ? !during(s.months, month) : (year['sen zimowy'] || wet(kind) || kind === 'bilberry') && terrain.frozen) { month = bloom ? bloom[1] : s?.months ? s.months[0] + 1 : 7; $('month').value = month; turn(); }
+      if (bloom ? !bloom.includes(month) : s?.months ? !during(s.months, month) : (year['sen zimowy'] || wet(kind) || kind === 'bilberry') && terrain.frozen) { month = bloom ? bloom[1] : s?.months ? s.months[0] + 1 : 7; turn(); }
       quest = kind;
       if (s) animals.expect(kind);
+      life.expect(kind);
       controls.become('hiker');
       // Known places are for species that are not found near by in time.
       const {body} = controls.state;
@@ -494,7 +523,7 @@ async function start() {
     animals.update(dt, s.yaw, above, winter || weather.now.thunder > .5, s.mode === 'hiker' && !s.travel && !inside.here, month);
     petting.update(dt);
     life.update(dt, now / 1000, renderer.domElement.height, camera, s.mode === 'hiker' ? s.body : eye, s.diving);
-    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.shut?.kind, above, speed: s.travel ? 0 : s.speed, sun: light.up, month, winter, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});
+    sound.update(dt, {...env, ...ebb > 0 && {stream: ebb < .3 ? env.stream : 999, fall: ebb < 1 && env.lake ? 60 : ebb < .3 ? env.fall : 999}, fire: Math.max(camp.near(x, n), rooms.fire * .5), swim: s.swimming, under: s.under > 0, inside: inside.shut?.kind, above, speed: s.travel ? 0 : s.speed, sun: light.up, month, winter, silent: !settings.now.animals, wind: weather.now.wind, rain: flakes ? 0 : weather.now.rain});
     if (!s.travel && !inside.shut) slides.update(dt, renderer.domElement.height);
     precipitation(now / 1000, s.under || inside.shut ? {...weather.now, rain: 0, snow: 0} : weather.now, flakes);
     drifting(dt, s.under || inside.shut ? 0 : weather.now.puffs, weather.now.wind, eye);
@@ -522,8 +551,10 @@ async function start() {
     $('rose').style.transform = `rotate(${-s.yaw}rad)`;
   });
   $('loading').hidden = true;
-  $('keys').hidden = false;
-  setTimeout(() => { $('keys').hidden = true; }, 9000);
+  if (settings.now.hint) {
+    $('keys').hidden = false;
+    setTimeout(() => { $('keys').hidden = true; }, 14000);
+  }
   if (import.meta.env.DEV || location.search.includes('debug')) {
     window.tatrarian = {T, lifts, roads, bridges, trail, stream, trails, streams, uniforms, buildings, weather, dial, scene, flora, camera, controls, terrain, animals, ui, places, camp, petting, life, renderer, sound, slides, caves, rooms, inside};
   }

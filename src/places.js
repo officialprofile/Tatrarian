@@ -16,6 +16,10 @@ const RANK = {peak: [5, 14000], lake: [5, 9000], hut: [6, 9000], saddle: [3, 350
 const CLOSE = {ridge: [60, 190], valley: [90, 260], village: [90, 260], peak: [32, 105], saddle: [32, 105], cliff: [45, 150], clearing: [35, 110], lake: [32, 80], lift: [28, 90]};
 // And for the hiker the distances to choose from: a house is seen from farther away.
 const FEET = {cave: [5, 7, 10], peak: [2, 5, 9, 15], saddle: [2, 5, 9, 15], hut: [20, 27, 36], museum: [20, 27, 36], landmark: [14, 20, 30], waterfall: [14, 20, 30]};
+// What a name is worth on the screen. A great summit weighs ten times as much as a crag (w, see pipeline/weight.py),
+// so it is named from ten times as far; next to the crag the crag wins. How far a kind can be named at all grows with the weight too.
+export const worth = (p, d) => p.w / (300 + d);
+export const within = (p, d) => d < (/żleb/i.test(p.n) ? 2500 : RANK[p.k]?.[1] || 1000) * Math.max(1, p.w / 5);
 const fold = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l');
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -24,7 +28,7 @@ const el = (tag, cls, text) => {
   return node;
 };
 
-export function createPlaces({places, valleys, trails, marks, terrain, buildings, camera, controls, gallery, dom, enter}) {
+export function createPlaces({places, valleys, trails, marks, terrain, buildings, camera, controls, gallery, dom, enter, fog}) {
   // Important summits come first: named in Wikipedia and high.
   for (const p of places) {
     p.r = (RANK[p.k]?.[0] || 1) + (p.d ? 2 : 0) + (p.k === 'peak' ? Math.max(0, p.e - 1800) / 400 : 0);
@@ -47,14 +51,16 @@ export function createPlaces({places, valleys, trails, marks, terrain, buildings
     return true;
   }
 
+  const ahead = p => v.set(p.x, p.e, -p.y).project(camera).z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2;
+
   // A few times per second: choose which names to show.
   function refresh() {
     const x = camera.position.x, n = -camera.position.z;
     if (!shown.size) return void (visible = []);
+    // Only what lies ahead and is not lost in the fog takes a place in the queue.
     visible = places.map(p => [p, Math.hypot(p.x - x, p.y - n)])
-      .filter(([p, d]) => shown.has(p.k) && d < (RANK[p.k]?.[1] || 1000) * (p.d ? 1.4 : 1) * (amount === AMOUNT.many ? 1.6 : 1))
-      .map(([p, d]) => [p, p.r / (600 + d)])
-      .sort((a, b) => b[1] - a[1]).slice(0, amount[1] * 3 + 10)
+      .filter(([p, d]) => shown.has(p.k) && within(p, d / (amount === AMOUNT.many ? 1.6 : 1)) && d * fog() * Math.exp((900 - p.e) / 2600) < 2.5 && ahead(p))
+      .sort((a, b) => worth(...b) - worth(...a)).slice(0, amount[1] * 3 + 10)
       .map(a => a[0]).filter(seen);
     if (selected && !visible.includes(selected) && seen(selected)) visible.unshift(selected);
     panels = dom.panels.map(p => p.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]);

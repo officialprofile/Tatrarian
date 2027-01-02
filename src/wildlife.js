@@ -68,6 +68,8 @@ const SHELLS = {lynx: 11, bear: 9, deer: 5, chamois: 7, marmot: 9, fox: 12, wolf
 const BUILD = {lynx: [.8, .42, .15], bear: [.9, .72, .34], deer: [1, .8, .25], chamois: [.8, .5, .19], marmot: [.5, .2, .1], fox: [1.4, .3, .11],
   wolf: [1.3, .62, .16], roe: [.9, .5, .14], squirrel: [.8, .1, .045], ermine: [1.1, .14, .03], vole: [.3, .045, .025], frog: [.22, .04, .03], salamander: [.05, .1, .02], lizard: [.22, .08, .01], viper: [.14, .3, .03]};
 
+// None, some, many: families around at once, of one kind among them, animals in all, and how much faster they come.
+const CROWD = [[0, 0, 0, 1], [5, 1, 16, 1], [11, 2, 36, 2.5]];
 const LONG = 1.5;      // from the middle of the body to the nose, at most
 
 // How far from it the hiker is put to see it, and how much the picture is enlarged then (the angle of view).
@@ -79,7 +81,7 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
   let company = null;           // the hiker, when there is one on foot
   // The ermine has two coats, so two bodies.
   const living = [], ready = new Set(), waiting = [...Object.keys(SPECIES), 'whiteErmine'];
-  let wait = 3, building, next, asked, month = 7;
+  let wait = 3, building, next, asked, month = 7, crowd = CROWD[1];
   const dressed = kind => kind === 'ermine' && during([11, 3], month) ? 'whiteErmine' : kind, about = s => !s.months || during(s.months, month);
 
   // Bodies are modelled a few milliseconds per frame, before the first animal of a kind shows up. Only those that live around here
@@ -97,6 +99,7 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
     }
   }
 
+  const families = list => new Set(list.map(a => a.herd)).size;
   const habitat = (x, n) => {
     const c = terrain.cover(x, n);
     return {height: terrain.height(x, n), forest: c === 1, scrub: c === 2, grass: c === 3 || c === 0, rock: c === 5 || c === 4, water: c === 7, get stream() { return stream(x, n); }};
@@ -137,7 +140,7 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
       let x = from.x + Math.sin(dir) * d, n = -from.z + Math.cos(dir) * d;
       const env = habitat(x, n);
       if (env.water || steepness(x, n) > 1.2) continue;
-      const options = Object.entries(SPECIES).filter(([k, s]) => (only ? k === only : !living.some(a => a.kind === k)) && ready.has(dressed(k)) && (only || s.at(env) && about(s) && (company || !s.creeps)) && !(winter && s.sleeps));
+      const options = Object.entries(SPECIES).filter(([k, s]) => (only ? k === only : families(living.filter(a => a.kind === k)) < crowd[1]) && ready.has(dressed(k)) && (only || s.at(env) && about(s) && (company || !s.creeps)) && !(winter && s.sleeps));
       let r = Math.random() * options.reduce((sum, [, s]) => sum + s.weight, 0);
       const chosen = options.find(([, s]) => (r -= s.weight) <= 0);
       if (!chosen) continue;
@@ -313,8 +316,20 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
     return {gap: d - wide * k, dx, dn, d, u, wide: wide * k};
   }
 
+  function drop(i) {
+    const [a] = living.splice(i, 1);
+    scene.remove(a.mesh);
+    a.body.dispose();
+  }
+
   return {
     living, add, spawn,
+    // 0 none (but for those the atlas shows), 1 some, 2 many.
+    many(level) {
+      crowd = CROWD[level];
+      wait = Math.min(wait, 3);
+      while (living.length > crowd[2]) drop(living.length - 1);
+    },
     // Its body will be needed soon.
     expect(kind) { asked = ready.has(dressed(kind)) ? null : dressed(kind); },
     // walker: whether the hiker is about.
@@ -327,16 +342,12 @@ export function createWildlife(scene, terrain, flora, buildings, bridges, unifor
         move(a, dt);
         a.age += dt;
         // Those on the bed of a drained lake are gone when the water comes back.
-        if (terrain.water(a.x, a.n) > a.mesh.position.y + .6 || a.mesh.position.distanceTo(camera.position) > 600 || a.age > 240 && a.mesh.position.distanceTo(camera.position) > 60) {
-          scene.remove(a.mesh);
-          a.body.dispose();
-          living.splice(i, 1);
-        }
+        if (terrain.water(a.x, a.n) > a.mesh.position.y + .6 || a.mesh.position.distanceTo(camera.position) > 600 || a.age > 240 && a.mesh.position.distanceTo(camera.position) > 60) drop(i);
       }
       // Animals only when you are down among them, not when flying high.
       if (above < 60 && (wait -= dt) < 0) {
-        wait = 7 + Math.random() * 12;
-        if (new Set(living.map(a => a.herd)).size < 5 && living.length < 16) spawn(yaw, winter);
+        wait = (7 + Math.random() * 12) / crowd[3];
+        if (families(living) < crowd[0] && living.length < crowd[2]) spawn(yaw, winter);
       }
     },
     // Whoever stands within reach of a hiker at p, scene coordinates: {a, far} or null.

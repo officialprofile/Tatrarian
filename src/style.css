@@ -3,13 +3,11 @@
   --paper:#f7f7f5; --paper-2:#1a181614; --ink:#1a1816; --ink-2:#2b2826; --muted:#1a1816d9; --accent:#45848d;
   --lift:0 0 0 1px #0000000f,0 1px 2px #0000000a,0 8px 24px #0000000d;
   --glass:#f1f2ee1f; --on:#1a1816c7; --chosen:#2f6f79d9; --strong:#f1f2ee4d; --label:#f1f2ee40; --link:#0f434c; --blur:blur(5px) saturate(1.1);
-  --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%231a1816' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 /* The glass darkens with the mountains behind it. */
 .night{
   --paper:#14191f; --paper-2:#f1f2ee1c; --ink:#eef0ec; --ink-2:#eef0ecc9; --muted:#eef0ecb0;
   --glass:#262d351f; --on:#eef0ecd1; --chosen:#5f9fa9d9; --strong:#262d3566; --label:#262d3547; --link:#9fd3da; --lift:0 0 0 1px #ffffff14,0 8px 24px #00000033;
-  --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23eef0ec' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 .night{color:var(--ink)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -17,7 +15,7 @@ html,body{height:100%;overflow:hidden;background:#1a1816}
 body{font:400 14px/1.4 'Inter Variable',Inter,system-ui,sans-serif;letter-spacing:-.01em;color:var(--ink);-webkit-font-smoothing:antialiased}
 #scene{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 #scene:active{cursor:grabbing}
-button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;border:0;background:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
@@ -42,10 +40,9 @@ button{cursor:pointer;border:0;background:none}
 .label[data-kind=valley] b{color:#384320}
 .label[data-kind=hut] b{color:#6b3c08}
 .night .label b{color:inherit}
-#month option{color:#1a1816}
 
-#finder,#tools,#info,#mapBox,#forward,#skyPanel,#nameMenu,#modes,#trailMenu,#species,#zenEnd,#gallery{position:fixed}
-#finder,#tools,#info,#skyPanel,#nameMenu,#modes,#trailMenu,#species,#mapBox,#mapClose,#forward,#zenEnd{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
+#finder,#tools,#info,#mapBox,#forward,#skyPanel,#months,#nameMenu,#modes,#trailMenu,#species,#zenEnd,#gallery{position:fixed}
+#finder,#tools,#info,#skyPanel,#months,#nameMenu,#modes,#trailMenu,#species,#mapBox,#mapClose,#forward,#zenEnd{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
 #compass{position:fixed;top:14px;left:14px;width:58px;height:58px;border-radius:999px;pointer-events:none;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--lift)}
 #finder:has(#card:not([hidden])){background:var(--strong)}
 #compass path{stroke:var(--muted);stroke-width:2;fill:none}
@@ -67,8 +64,8 @@ button{cursor:pointer;border:0;background:none}
 #keys kbd{display:grid;place-items:center;min-width:42px;height:42px;padding:0 12px;border-radius:11px;font-family:inherit;font-size:15px;box-shadow:var(--lift)}
 #keys svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #keys span{padding:2px 10px 3px;border-radius:999px;white-space:nowrap;font-size:13px}
-#keys :is(kbd,span){font-weight:500;background:#f1f2ee4d;-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);opacity:0;animation:keys 9s}
-@keyframes keys{8%,82%{opacity:1}}
+#keys :is(kbd,span){font-weight:500;background:#f1f2ee4d;-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);opacity:0;animation:keys 14s}
+@keyframes keys{5%,88%{opacity:1}}
 body:is(.zen,:has(#mapBox.big)) #keys{visibility:hidden}
 @media (max-width:1320px){#keys{gap:16px}}
 @media (max-width:1255px){#keys{bottom:auto;top:130px;align-items:flex-start}}
@@ -112,24 +109,35 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 #card .actions button{padding:7px 16px;white-space:nowrap;border-radius:999px;background:var(--on);color:var(--paper)}
 #card .actions a{white-space:nowrap;color:var(--link);font-size:11.5px;text-decoration:none}
 
-#info{z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:1fr 1fr;gap:32px;width:min(820px,calc(100vw - 16px));max-height:calc(100vh - 160px);overflow:auto;padding:22px 24px;border-radius:22px;font-size:12.5px;background:var(--strong)}
-#info h2{font-size:21px;font-weight:500;letter-spacing:-.03em;margin-bottom:4px}
+#info{z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:1fr 1fr 300px;gap:32px;width:min(1140px,calc(100vw - 16px));max-height:calc(100vh - 160px);overflow:auto;padding:22px 24px;border-radius:22px;font-size:12.5px;background:var(--strong)}
 #info h3{font-size:12.5px;font-weight:600;margin:16px 0 7px}
-#info h3:first-child{margin-top:7px}
+#info>div>:first-child{margin-top:7px}
 #info a{color:var(--link)}
 #info dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:baseline}
 #info kbd{display:inline-block;min-width:21px;padding:1px 6px;border-radius:6px;background:var(--paper-2);font:500 11px/1.5 inherit;font-family:inherit;text-align:center}
 #info ul{list-style:none;display:grid;gap:4px}
+#settings{display:grid;grid-template-columns:1fr auto;align-content:start;align-items:center}
+#settings h3{margin-bottom:5px}
+#settings>span{line-height:24px}
+#settings h3,.levels{grid-column:1/-1}
+#hint,#settings>span:first-of-type,.levels{margin-bottom:9px}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);padding:2px;border-radius:999px;background:var(--paper-2)}
+.levels button{padding:4px 0 5px;border-radius:999px}
+.levels button:hover{background:var(--paper-2)}
+.levels button[aria-checked=true],#hint[aria-checked=true]{background:var(--chosen);color:#fff}
+#hint{width:42px;height:24px;padding:3px;border-radius:999px;background:#0004}
+#hint::before{content:'';display:block;width:18px;height:18px;border-radius:999px;background:#fff;transition:transform .2s}
+#hint[aria-checked=true]::before{transform:translateX(18px)}
 
 #tools{left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:4px;align-items:center;padding:5px;border-radius:999px;white-space:nowrap}
 #tools button:not(.icon),#modes button,#trailMenu button{padding:8px 15px;border-radius:999px}
-#tools button:hover,#modes button:hover,#trailMenu button:hover,#month:hover,#sound:hover,#water:hover,#now:hover{background-color:var(--paper-2)}
+#tools button:hover,#modes button:hover,#trailMenu button:hover,#months button:hover,#month:hover,#sound:hover,#water:hover,#now:hover{background-color:var(--paper-2)}
 #about[aria-expanded=true],.opens[aria-expanded=true]{background:var(--on)!important;color:var(--paper)}
 .opens::after{content:'';display:inline-block;width:5px;height:5px;margin:0 1px 3px 8px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(-45deg) translate(-1px,1px)}
 #tools .pair{display:flex;border-radius:999px}
 #tools .pair,#atlas,#about{background-color:var(--paper-2)}
 #modes,#trailMenu{z-index:3;left:50%;transform:translateX(-50%);bottom:70px;display:flex;gap:2px;padding:5px;border-radius:999px;white-space:nowrap}
-#modes button[aria-pressed=true],#trailMenu button[aria-checked=true]{background:var(--chosen);color:#fff}
+#modes button[aria-pressed=true],#trailMenu button[aria-checked=true],#months button[aria-checked=true]{background:var(--chosen);color:#fff}
 /* The hiker's camp stands beside the hiker's name. */
 #camp{display:flex;animation:dusk 1.6s}
 #camp [aria-pressed=true]{background:#d9772fd9!important;color:#fff}
@@ -156,8 +164,10 @@ button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;st
 #now{flex:1;height:26px;padding:0;border-radius:999px;background:var(--paper-2);font-size:12.5px}
 #now:disabled{opacity:.55}
 #hearing{display:flex;align-items:center;gap:2px;width:100%}
-#month{width:100%;height:26px;padding:0 24px;text-align:center;text-align-last:center;border:0;border-radius:999px;-webkit-appearance:none;appearance:none;cursor:pointer;font-size:12.5px;
-  background:var(--paper-2) var(--arrow) right 9px center/8px no-repeat}
+#month{width:100%;height:26px;padding:0;border-radius:999px;background:var(--paper-2);font-size:12.5px}
+/* Beside the panel, above the bar. */
+#months{z-index:3;left:190px;bottom:70px;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:5px;border-radius:22px;font-size:12.5px}
+#months button{padding:7px 12px;border-radius:999px}
 #volume{flex:1;min-width:0;width:0;height:22px;margin:0 6px 0 0;-webkit-appearance:none;appearance:none;background:none;cursor:pointer}
 #volume::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:var(--paper-2)}
 #volume::-moz-range-track{height:4px;border-radius:4px;background:var(--paper-2)}
@@ -227,18 +237,21 @@ body:not(.zen) #zenEnd{display:none}
 .zen #forward{opacity:.35}
 @media (max-height:780px){#finder{max-height:calc(100vh - 100px)}body:has(#card:not([hidden])) #mapBox:not(.big){display:none}}
 @media (max-width:1220px){#tools{left:auto;right:14px;transform:none;max-width:calc(100vw - 198px)}#nameMenu,#modes,#trailMenu,#species{left:auto;right:14px;transform:none}#species{width:min(760px,calc(100vw - 210px))}#mapBox{bottom:76px}}
-@media (max-width:900px){#here{top:72px;max-width:calc(100vw - 32px)}#tools{flex-wrap:wrap;justify-content:flex-end;border-radius:24px}#nameMenu,#modes,#trailMenu,#species{bottom:116px}}
+@media (max-width:1000px){#info{grid-template-columns:1fr 1fr;row-gap:0}#info>div:nth-of-type(2){grid-area:1/2/3}#info #settings{grid-area:2/1}#info #settings h3{margin-top:16px}}
+@media (max-width:900px){#here{top:72px;max-width:calc(100vw - 32px)}#tools{flex-wrap:wrap;justify-content:flex-end;border-radius:24px}#months,#nameMenu,#modes,#trailMenu,#species{bottom:116px}}
 @media (max-width:640px){
   #tools{left:8px;right:8px;max-width:none;bottom:14px;justify-content:center;flex-wrap:wrap;border-radius:24px}
   #tools{gap:2px}
   #info{grid-template-columns:1fr;gap:0}
+  #info #settings,#info>div:nth-of-type(n){grid-area:auto}
+  #info div+div h3{margin-top:16px}
   #tools button:not(.icon){padding:8px 9px;font-size:13px}
   #tools .icon{width:32px;padding:0}
   #tools #dive[aria-pressed=true]{width:auto;padding:0 9px}
   #pet span,#enter span,#dive[aria-pressed=false] span{position:absolute;clip-path:inset(50%)}
   #tools .opens::after{display:none}
   #modes,#trailMenu{left:8px;right:8px;bottom:72px;justify-content:center;flex-wrap:wrap;border-radius:24px}
-  #nameMenu,#species{left:8px;right:8px;width:auto;bottom:72px}
+  #months,#nameMenu,#species{left:8px;right:8px;width:auto;bottom:72px}
   #skyPanel{bottom:auto;top:78px;left:auto;right:8px;transform:scale(.9);transform-origin:top right}
   #mapBox:not(.big){bottom:auto;top:14px;left:8px;right:auto}
   #map{width:92px}
@@ -251,4 +264,4 @@ body:not(.zen) #zenEnd{display:none}
   #gallery{padding:20px 12px}
   #gallery .back,#gallery .next{top:auto;bottom:18px}
 }
-@media (max-width:460px){#nameMenu,#modes,#trailMenu,#species{bottom:108px}#finder{max-height:calc(100vh - 124px)}}
+@media (max-width:460px){#months,#nameMenu,#modes,#trailMenu,#species{bottom:108px}#finder{max-height:calc(100vh - 124px)}}

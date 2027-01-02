@@ -16,6 +16,7 @@ $PY caves.py
 $PY stars.py
 $PY detail.py
 $PY fetch_wiki.py
+$PY weight.py
 $PY atlas.py
 $PY voices.py
 cd .. && npm test

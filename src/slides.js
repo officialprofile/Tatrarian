@@ -200,6 +200,7 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
     const [loud, delay, pan] = heard(line[0].x, line[0].y, line[0].n, 900);
     sound.rumble(slide.end + 5, loud, delay, pan);
   }
+  const stays = () => rate > 1 ? 40 : 150;      // seconds, then the next one may come
   function flow(dt) {
     const {line, total, end, blocks} = slide;
     slide.t += dt;
@@ -216,9 +217,9 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
         const x = p.x + p.dn * u * w * .8, n = p.n - p.dx * u * w * .8, X = f.x + (f.dn || 0) * v, N = f.n - (f.dx || 0) * v;
         puff([x, height(x, n), n], [X, height(X, N), N], (7 + 17 * random() ** 1.5) * lerp(.7, 1.6, smoothstep(s, 0, 400)) * force, rnd(6, 15), rnd(2, 20) * force, 1);
       }
-    } else if (slide.t > end + 150) churned.uniforms.fade.value = max(0, 1 - (slide.t - end - 150) / 40);
+    } else if (slide.t > end + stays()) churned.uniforms.fade.value = max(0, 1 - (slide.t - end - stays()) / 40);
     // Gone after a few minutes, or together with the snow when the month changes.
-    if (slide.t > end + 190 || uniforms.snowLine.value > line[0].y) { track.visible = false; slide = null; for (const k of blocks) place.setW(k.i, 0); place.needsUpdate = true; }
+    if (slide.t > end + stays() + 40 || uniforms.snowLine.value > line[0].y) { track.visible = false; slide = null; for (const k of blocks) place.setW(k.i, 0); place.needsUpdate = true; }
   }
 
   // ---- falling stones ----
@@ -274,14 +275,15 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
     put(s.i, p.x, p.y, -p.z, r, s.q);
   }
 
-  // Stones: every few minutes at most.
-  const pause = () => rnd(300, 600);
+  // rate: 0 never, 1 stones every few minutes at most, more: that many times as often.
+  let rate = 1;
+  const pause = () => rnd(300, 600) / rate;
   let next = 25, rest = pause() / 2, what = null, found = [], looks = 0;
   function begin() {
     const best = found.sort((a, b) => b.score - a.score)[0];
     if (best) what === 'snow' ? avalanche(best.line) : rockfall(best.line);
     if (best && what === 'rock') rest = pause();
-    next = best ? rnd(45, 100) : 6;
+    next = best ? rnd(45, 100) / rate : 6;
     what = null;
     found = [];
     looks = 0;
@@ -292,7 +294,7 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
   function update(dt, screen) {
     pixels.value = screen / Math.tan(camera.fov * PI / 360) / 2;
     rest -= dt;
-    if ((next -= dt) < 0) {
+    if (rate && (next -= dt) < 0) {
       // Look around for a second or so, a few places per frame.
       what ??= !slide && uniforms.snowLine.value < 2300 && random() < .7 ? 'snow' : 'rock';
       if (what === 'rock' && rest > 0) { what = null; next = 5; }
@@ -304,5 +306,7 @@ export function createSlides(scene, terrain, uniforms, camera, body, sound) {
     for (const s of stones) for (let k = 0; k < parts && s.calm < 1; k++) tumble(s, dt / parts);
     if (time.value > clears) haze.visible = false;
   }
-  return {update, force, get active() { return {slide, stones}; }};
+  // level: 0 never, 1 now and then, 2 often.
+  const often = level => { rate = [0, 1, 5][level]; if (rate) { rest = min(rest, pause()); next = min(next, 25); } };
+  return {update, force, often, get active() { return {slide, stones}; }};
 }

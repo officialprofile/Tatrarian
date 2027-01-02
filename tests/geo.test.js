@@ -22,6 +22,8 @@ import {SPEC, shaping} from '../src/quadruped.js';
 import {finish} from '../src/creature.js';
 import {CLIPS, STEPS, crickets, heard} from '../src/sound.js';
 import {createNotice, whereabouts} from '../src/notice.js';
+import {within, worth} from '../src/places.js';
+import {createSettings} from '../src/settings.js';
 
 test('height unpacking undoes the two-way differences', () => {
   // 2 x 3 grid in decimetres, packed as in pipeline/build.py.
@@ -294,6 +296,30 @@ test('an album holds the photograph of the card and the free photographs of the 
   const list = album(['Staw_w_Tatrach.jpg', 1200, 800, 'Anna', 'CC BY 3.0'], [page('Plik:Staw w Tatrach.jpg'), page('Plik:Grań.jpg'), page('Plik:Mapa Tatr.jpg'), page('Plik:Small.jpg', {width: 300}),
     page('Plik:Znak.svg', {mime: 'image/svg+xml'}), page('Plik:Own.jpg', {extmetadata: {LicenseShortName: {value: 'All rights reserved'}}}), {title: 'Plik:Missing.jpg'}]);
   assert.deepEqual(list.map(q => q.text), ['fot. Anna · CC BY 3.0', 'fot. Jan & Ewa · CC BY-SA 4.0']);
+});
+
+test('great summits are named from afar, crags from near by', {skip: !existsSync(new URL('places.json', data))}, () => {
+  const places = read('places.json'), of = name => places.filter(p => p.n === name && p.k === 'peak').sort((a, b) => b.e - a.e)[0];
+  for (const p of places) assert.ok(p.w >= 1, p.n);
+  const crag = of('Cubryńska Kazalnica');
+  for (const name of ['Rysy', 'Gerlach', 'Wielki Giewont', 'Świnica', 'Krywań', 'Wysoka', 'Łomnica', 'Lodowy Szczyt', 'Kasprowy Wierch']) {
+    assert.ok(within(of(name), 25000), name);
+    assert.ok(worth(of(name), 3000) > worth(crag, 800), name);
+  }
+  assert.ok(worth(crag, 50) > worth(of('Rysy'), 5000) && !within(crag, 15000));
+});
+
+test('settings last until the next visit and survive a browser that keeps nothing', () => {
+  const box = new Map(), storage = () => ({getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v)});
+  const first = createSettings(storage);
+  assert.deepEqual(first.now, {hint: 1, slides: 1, animals: 1});
+  first.set('animals', 2); first.set('hint', 0);
+  assert.deepEqual(createSettings(storage).now, {hint: 0, slides: 1, animals: 2});
+  box.set('tatrarian', '{"slides": 7, "animals": "many", "hint": 0}');
+  assert.deepEqual(createSettings(storage).now, {hint: 0, slides: 1, animals: 1});
+  const blocked = createSettings(() => { throw new Error('blocked'); });
+  blocked.set('slides', 0);
+  assert.equal(blocked.now.slides, 0);
 });
 
 test('railings hold you on a bridge, and open where another bridge joins', () => {

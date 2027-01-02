@@ -156,7 +156,7 @@ const bubbleFragment = `${LIGHT} ${AIR} varying vec3 vWorld;
   }`;
 
 // ---- behaviour ----
-const REACH = 10, CROWD = {brown: 34, brook: 34, newt: 7};
+const REACH = 10, CROWD = {brown: 60, brook: 60, newt: 12}, SHARE = [0, .57, 1];      // of the crowd: none, some, many
 export function createLakeLife(scene, terrain, uniforms, mouth, {onBreath}) {
   const pixels = {value: 900}, crowd = {value: 0}, own = {...uniforms, pixels, crowd}, all = [], kinds = {};
   for (const kind of ['brown', 'brook', 'newt']) {
@@ -185,7 +185,7 @@ export function createLakeLife(scene, terrain, uniforms, mouth, {onBreath}) {
   const bubbles = points(48, [['position', 3], ['wide', 1]], {vertexShader: bubbleVertex, fragmentShader: bubbleFragment}), air = Array.from({length: 48}, () => ({size: 0}));
   const {height, water} = terrain, from = new T.Vector3();
   const sunken = createSunken(scene, terrain, uniforms);
-  let breath = 1.5, next = 0, met = null, ahead = 0;      // met: the lake whose fish are already around; ahead: where you look
+  let breath = 1.5, next = 0, met = null, ahead = 0, share = SHARE[1], guest = null;      // met: the lake whose fish are already around; ahead: where you look; guest: shown by the atlas
 
   const deepAt = (x, n) => water(x, n) - height(x, n);
   function settle(f, you, fresh) {
@@ -228,6 +228,8 @@ export function createLakeLife(scene, terrain, uniforms, mouth, {onBreath}) {
 
   return {
     sunken,
+    many(level) { share = SHARE[level]; guest = null; },
+    expect(kind) { guest = kind; },
     // The living thing nearest to the ray, within a hand's breadth.
     pick({ray}) {
       let best = null;
@@ -246,7 +248,7 @@ export function createLakeLife(scene, terrain, uniforms, mouth, {onBreath}) {
       camera.getWorldDirection(from);
       ahead = atan2(from.x, -from.z);
       for (const f of all) {
-        if (!low) { f.there = false; continue; }
+        if (!low || f.k >= CROWD[f.kind] * (f.kind === guest ? max(share, SHARE[1]) : share)) { f.there = false; continue; }
         if (!f.there) { if ((f.wait -= dt) < 0) settle(f, you, met !== here); if (!f.there) continue; }
         const off = hypot(f.x - you.x, f.n + you.z, (f.y - you.y) * 1.6);
         if (off > REACH) { settle(f, you, off > 40); if (!f.there) continue; }

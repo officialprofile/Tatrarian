@@ -296,7 +296,7 @@ export function createSound() {
     },
     // Air leaves the diver's mouth.
     bubbles() { if (on) for (let i = 0; i < 9; i++) { const f = rnd(190, 420); tone({at: i * .075 + rnd(0, .05), f, to: f * rnd(1.5, 2.3), dur: rnd(.05, .11), gain: rnd(.05, .13), pan: rnd(-.2, .2), echo: 0}); } },
-    // env: {height, ridge (0 in a hollow, 1 on a crest), above, speed, forest, stream, fall, fire, swim, under, sun, winter, wind, rain}
+    // env: {height, ridge (0 in a hollow, 1 on a crest), above, speed, forest, stream, fall, fire, swim, under, sun, winter, silent (no animals), wind, rain}
     // Nothing plays without a reason: in a sheltered place on a fine day it is quiet between the birds.
     update(dt, env) {
       if (!on) return;
@@ -326,13 +326,13 @@ export function createSound() {
       if (env.fire > .02 && Math.random() < dt * 6) for (let i = 0, k = Math.random() < .25 ? 5 : 1; i < k; i++) click({at: i * rnd(.01, .05), f: rnd(1300, 5200), q: 1.6, dur: rnd(.008, .03), gain: env.fire * rnd(.15, .8), pan: rnd(-.25, .25), dry: true});
       level(echoBus.gain, cave ? .9 : env.forest ? .25 : .2 + .5 * high, 1);
       level(animals.gain, cave || env.under ? 0 : env.inside ? .3 : 1);
-      const singing = crickets(env);
-      for (const kind in CHOIR) if (singing[kind] || choirs[kind]) level(choirs[kind] ??= choir(kind), singing[kind] * CHOIR[kind][0] * (.8 + .2 * Math.sin(t * .17)), 2.5);
+      const singing = env.silent ? {} : crickets(env);
+      for (const kind in CHOIR) if (singing[kind] || choirs[kind]) level(choirs[kind] ??= choir(kind), (singing[kind] || 0) * CHOIR[kind][0] * (.8 + .2 * Math.sin(t * .17)), 2.5);
       if (cave && Math.random() < dt * .55) { const f = rnd(700, 1900), loud = rnd(.015, .07); for (let i = 0, k = Math.random() < .3 ? 2 : 1; i < k; i++) tone({at: i * rnd(.12, .3), f, to: f * rnd(1.25, 1.7), dur: rnd(.03, .07), gain: loud / (1 + i), pan: rnd(-.8, .8), echo: 1}); }
       if ((timer -= dt) < 0) {
         timer = pause(env);
         // They keep quiet in bad weather.
-        if (env.above < 80 && !env.under && !env.inside && !env.rain && env.wind < 1.8) {
+        if (!env.silent && env.above < 80 && !env.under && !env.inside && !env.rain && env.wind < 1.8) {
           const list = heard(env);
           let r = Math.random() * list.reduce((sum, [, rule]) => sum + rule[4], 0);
           const chosen = list.find(([, rule]) => (r -= rule[4]) <= 0);
